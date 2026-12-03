@@ -8,6 +8,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/scheduler.dart';
 import 'package:window_manager/window_manager.dart';
 
 class Janela {
@@ -28,6 +29,23 @@ class Janela {
       naBandeja = false;
     } catch (_) {
       // sem gerenciador de janelas (teste): segue
+    }
+    _repintar();
+  }
+
+  /// Windows: pede quadros novos depois de mostrar e entrar em tela cheia. São várias
+  /// trocas de tamanho em sequência (maximizar, tela cheia, o ajuste de 1 px do
+  /// window_manager), e o Flutter descarta o quadro desenhado num tamanho que já
+  /// mudou — uma tela parada, como o login, não desenha outro sozinha, e a janela
+  /// ficava BRANCA até um clique no ícone da bandeja.
+  static void _repintar() {
+    if (!Platform.isWindows) return;
+    for (final ms in const [150, 500, 1500]) {
+      Future<void>.delayed(Duration(milliseconds: ms), () {
+        try {
+          SchedulerBinding.instance.scheduleForcedFrame();
+        } catch (_) {}
+      });
     }
   }
 

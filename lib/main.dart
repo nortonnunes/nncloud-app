@@ -37,6 +37,10 @@ Future<void> main(List<String> args) async {
 
   await windowManager.ensureInitialized();
   final oculto = args.contains('--oculto');
+  // ⚠️ SEM o callback do `waitUntilReadyToShow`: ele é chamado sem `await` (é um
+  // VoidCallback), e a tela cheia corria junto com o primeiro quadro — no Windows a
+  // janela abria BRANCA até um clique no ícone da bandeja. A janela continua
+  // escondida aqui; quem a mostra é o `Janela.telaCheia`, depois do `runApp`.
   await windowManager.waitUntilReadyToShow(
     const WindowOptions(
       size: Size(1280, 800),
@@ -45,15 +49,11 @@ Future<void> main(List<String> args) async {
       title: AppConfig.nome,
       titleBarStyle: TitleBarStyle.normal,
     ),
-    () async {
-      if (oculto) {
-        await windowManager.setSkipTaskbar(true);
-        Janela.naBandeja = true;
-      } else {
-        await Janela.telaCheia();
-      }
-    },
   );
+  if (oculto) {
+    await windowManager.setSkipTaskbar(true);
+    Janela.naBandeja = true;
+  }
   await windowManager.setPreventClose(true);
 
   final notif = Notificacoes();
@@ -83,6 +83,12 @@ Future<void> main(List<String> args) async {
 
   final atualizador = Atualizador(c, arm, notif);
   runApp(AppCallcenter(c, atualizador));
+  if (!oculto) {
+    // A janela aparece já com o primeiro quadro desenhado (até 3 s: sem quadro,
+    // ela aparece assim mesmo — melhor que não abrir).
+    await WidgetsBinding.instance.endOfFrame.timeout(const Duration(seconds: 3), onTimeout: () {});
+    await Janela.telaCheia();
+  }
   try {
     await Bandeja(c).iniciar();
   } catch (e) {

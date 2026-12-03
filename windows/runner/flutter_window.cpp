@@ -27,14 +27,13 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
-  });
-
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
-  flutter_controller_->ForceRedraw();
+  // ⚠️ A janela NÃO aparece sozinha no primeiro quadro (o modelo do Flutter faz
+  // `Show()` aqui): quem a mostra é o Dart (`Janela.telaCheia`), depois do primeiro
+  // quadro — como no runner do Linux. O `Show()` daqui é `SW_SHOWNORMAL`, que tira
+  // a janela do estado maximizado em que a tela cheia do window_manager a deixa:
+  // correndo junto com a tela cheia, a janela abria BRANCA até um clique no ícone
+  // da bandeja. Sem ele, o `--oculto` (início com o Windows) também deixa de abrir
+  // a janela.
 
   return true;
 }
