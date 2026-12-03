@@ -1,12 +1,16 @@
 # Gera o instalador do NN Cloud para Windows numa máquina Windows do GitHub.
-# Aba "Actions" do repositório → "Instalador Windows" → "Run workflow".
-# O .exe sai em "Artifacts", no fim da execução.
+# Dispara com a tag de versão (git push origin nncloud-v1.3.1) ou pela aba "Actions" →
+# "Instalador Windows" → "Run workflow". O .exe sai em "Artifacts", no fim da execução.
 #
 # É o mesmo scripts/empacotar-windows.ps1 de um PC comum — aqui só se instalam
 # antes o Flutter e o Inno Setup (o Visual Studio com C++ já vem na máquina).
 name: Instalador Windows
 
 on:
+  # ⚠️ Prefixo "nncloud-": as tags são do repositório inteiro, e nele também vivem
+  # o NN Conversas (conversas-v*) e o NN Unifi (callcenter-v*).
+  push:
+    tags: ['nncloud-v*']
   workflow_dispatch:
 
 jobs:
@@ -14,6 +18,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      # A tag tem de ser a versão do pubspec.yaml: "nncloud-v1.3.2" num código que
+      # ainda diz 1.3.1 geraria um NN-Cloud-1.3.1 publicado como 1.3.2.
+      - name: Conferir a versão da tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}' -replace '^nncloud-v', ''
+          $pub = ((Select-String -Path pubspec.yaml -Pattern '^version:').Line -replace 'version:\s*', '' -replace '\+.*', '').Trim()
+          if ($tag -ne $pub) { Write-Error "A tag diz $tag e o pubspec.yaml diz $pub."; exit 1 }
+          Write-Host "Versão $pub"
 
       - uses: subosito/flutter-action@v2
         with:

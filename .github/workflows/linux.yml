@@ -1,6 +1,6 @@
 # Gera o NN Cloud para Linux numa máquina Ubuntu do GitHub.
-# Aba "Actions" do repositório → "Instalador Linux" → "Run workflow".
-# Os arquivos (.deb e .tar.gz) saem em "Artifacts", no fim da execução.
+# Dispara com a tag de versão (git push origin nncloud-v1.3.1) ou pela aba "Actions" →
+# "Instalador Linux" → "Run workflow". Os arquivos (.deb e .tar.gz) saem em "Artifacts".
 #
 # É o mesmo scripts/empacotar-linux.sh de um PC com Linux — aqui só se instalam
 # antes o Flutter e as bibliotecas de compilação.
@@ -9,6 +9,10 @@
 name: Instalador Linux
 
 on:
+  # ⚠️ Prefixo "nncloud-": as tags são do repositório inteiro, e nele também vivem
+  # o NN Conversas (conversas-v*) e o NN Unifi (callcenter-v*).
+  push:
+    tags: ['nncloud-v*']
   workflow_dispatch:
 
 jobs:
@@ -16,6 +20,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
+      # A tag tem de ser a versão do pubspec.yaml (ver o windows.yml).
+      - name: Conferir a versão da tag
+        if: github.ref_type == 'tag'
+        run: |
+          tag="${GITHUB_REF_NAME#nncloud-v}"
+          pub="$(grep -E '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*//; s/\+.*//' | tr -d '[:space:]')"
+          if [ "$tag" != "$pub" ]; then echo "::error::A tag diz $tag e o pubspec.yaml diz $pub."; exit 1; fi
+          echo "Versão $pub"
 
       - name: Bibliotecas de compilação
         run: |

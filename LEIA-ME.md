@@ -136,10 +136,36 @@ Visual C++ junto do app, atalho com o AppUserModelID das notificações, e opç�
 bandeja; arquivo aberto no Word não sobe pela metade; renomear só maiúscula/minúscula; caminho longo; atualizar por
 cima sem perder o login; desinstalar remove o início com o Windows e mantém as pastas.
 
+### Windows e Linux pelo GitHub (tag de versão)
+
+Enviar a tag **`nncloud-v<versão>`** gera os dois sozinhos (`.github/workflows/windows.yml` e `linux.yml`), como no
+NN Conversas e no NN Unifi. O prefixo é obrigatório: as tags são do repositório inteiro. A primeira etapa confere que a
+tag é a versão do `pubspec.yaml` e para se não for.
+
+```sh
+git tag nncloud-v1.3.1 && git push origin nncloud-v1.3.1
+scripts/baixar-do-github.sh 1.3.1        # espera terminar e baixa para build/instaladores/ (precisa do gh com login)
+```
+
+O "Run workflow" da aba Actions continua valendo (escolha a branch).
+
 ### Publicar
 
-Em **Sistema → NN Cloud → Aplicativo**, envie o `.dmg` e o `.exe` com o número da versão. Quem pode usar o app baixa
-pela página do NN Cloud ou pelo Perfil → Integrações; os apps já instalados avisam que há versão nova.
+Pela tela: **Sistema → NN Cloud → Aplicativo**, cada arquivo com o número da versão.
+
+Pelo terminal, deste Mac (o mesmo caminho da tela, com a chave SSH do servidor):
+
+```sh
+scripts/publicar.sh build/instaladores/*1.3.1*
+```
+
+Descobre o sistema e a versão pelo nome do arquivo, copia para o servidor e roda nele o
+`scripts/publicar-no-servidor.php` (envio ao bucket conferido parte a parte, setting do pacote e o aviso de versão nova).
+Versão já publicada é pulada; `--forcar` substitui. Quem publica é o gerente do drive dos instaladores, ou
+`NN_USUARIO=<e-mail>`.
+
+Quem pode usar o app baixa pela página do NN Cloud, pelo Perfil → Integrações ou pela página Downloads; os apps já
+instalados avisam que há versão nova (Windows e Mac se atualizam sozinhos; no Linux a pessoa baixa).
 
 ## Versão
 
@@ -147,8 +173,9 @@ Mude a versão em **dois lugares**: `pubspec.yaml` (`version:`) e `lib/config.da
 
 ## Linux
 
-- **Gerar**: o Flutter só compila para Linux numa máquina Linux. No GitHub: aba **Actions → "Instalador Linux" → Run
-  workflow** (`.github/workflows/linux.yml`, Ubuntu 22.04); os arquivos saem em *Artifacts*. Num PC com Linux:
+- **Gerar**: o Flutter só compila para Linux numa máquina Linux. No GitHub: a tag `nncloud-v<versão>` (ver acima) ou
+  **Actions → "Instalador Linux" → Run workflow** (`.github/workflows/linux.yml`, Ubuntu 22.04); os arquivos saem em
+  *Artifacts*. Num PC com Linux:
   `bash scripts/empacotar-linux.sh` (pré-requisitos no topo do script).
 - **Saem dois arquivos** (em `build/instaladores/`):
   - `nncloud_<versão>_amd64.deb` — Ubuntu, Debian, Mint, Pop!_OS: `sudo apt install ./nncloud_<versão>_amd64.deb`.
