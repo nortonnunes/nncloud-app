@@ -1,6 +1,7 @@
 // Conecta Callcenter — o aplicativo dos tele atendentes (Windows, macOS e Linux).
 //
-// Abre em TELA CHEIA na dashboard. Minimizar ou fechar leva para o ícone ao lado
+// Abre MAXIMIZADO na dashboard (até a 1.0.5 era tela cheia, que dava problema no
+// Windows). Minimizar ou fechar leva para o ícone ao lado
 // do relógio; "Sair" só pelo menu desse ícone. Com `--oculto` (início com o
 // sistema) começa já na bandeja — e um comunicado traz a janela de volta.
 import 'dart:async';
@@ -32,15 +33,15 @@ Future<void> main(List<String> args) async {
   final arm = Armazenamento();
   await arm.iniciar();
 
-  final unico = await InstanciaUnica.garantir(arm.dados, () => Janela.telaCheia());
+  final unico = await InstanciaUnica.garantir(arm.dados, () => Janela.mostrar());
   if (!unico) exit(0);   // a outra cópia foi avisada e voltou para a tela
 
   await windowManager.ensureInitialized();
   final oculto = args.contains('--oculto');
   // ⚠️ SEM o callback do `waitUntilReadyToShow`: ele é chamado sem `await` (é um
-  // VoidCallback), e a tela cheia corria junto com o primeiro quadro — no Windows a
-  // janela abria BRANCA até um clique no ícone da bandeja. A janela continua
-  // escondida aqui; quem a mostra é o `Janela.telaCheia`, depois do `runApp`.
+  // VoidCallback), e mostrar a janela corria junto com o primeiro quadro — no
+  // Windows a janela abria BRANCA até um clique no ícone da bandeja. A janela
+  // continua escondida aqui; quem a mostra é o `Janela.mostrar`, depois do `runApp`.
   await windowManager.waitUntilReadyToShow(
     const WindowOptions(
       size: Size(1280, 800),
@@ -63,7 +64,7 @@ Future<void> main(List<String> args) async {
   // notificações, e o plugin só responde DEPOIS que a pessoa clica. Esperando, a
   // janela ficaria em branco até a resposta. Antes de pronto, `mostrar` só não mostra.
   unawaited(notif.iniciar(aoTocar: (payload) async {
-    await Janela.telaCheia();
+    await Janela.mostrar();
     c.janelaVisivel = true;
     if (payload != null && payload.startsWith('conversa:')) {
       Casca.abrirConversa(int.tryParse(payload.substring(9)) ?? 0);
@@ -87,7 +88,7 @@ Future<void> main(List<String> args) async {
     // A janela aparece já com o primeiro quadro desenhado (até 3 s: sem quadro,
     // ela aparece assim mesmo — melhor que não abrir).
     await WidgetsBinding.instance.endOfFrame.timeout(const Duration(seconds: 3), onTimeout: () {});
-    await Janela.telaCheia();
+    await Janela.mostrar();
   }
   try {
     await Bandeja(c).iniciar();
@@ -144,15 +145,6 @@ class _AppCallcenterState extends State<AppCallcenter> with WindowListener, Widg
 
   @override
   void onWindowMinimize() => _bandeja();
-
-  @override
-  void onWindowLeaveFullScreen() {
-    // "A tela sempre em tela cheia": saiu por fora do nosso minimizar → volta.
-    if (Janela.indoParaBandeja || Janela.naBandeja) return;
-    Future<void>.delayed(const Duration(milliseconds: 400), () {
-      if (!Janela.indoParaBandeja && !Janela.naBandeja) Janela.telaCheia();
-    });
-  }
 
   @override
   void onWindowFocus() {
@@ -275,7 +267,7 @@ class Bandeja with TrayListener {
   void onTrayIconRightMouseDown() => trayManager.popUpContextMenu();
 
   Future<void> _abrir() async {
-    await Janela.telaCheia();
+    await Janela.mostrar();
     c.janelaVisivel = true;
     await c.acordou();
   }

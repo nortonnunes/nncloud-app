@@ -77,7 +77,7 @@ Recommends: gnome-keyring | kwalletmanager, xdg-utils, gstreamer1.0-libav
 Homepage: https://nnconecta.com
 Description: NN Unifi — o app do Tele Atendimento do NN Conecta
  Conversas completas, comunicados com alerta, NN News, quadro de avisos e
- aniversariantes, sempre em tela cheia e com o ícone ao lado do relógio.
+ aniversariantes, em janela maximizada e com o ícone ao lado do relógio.
 CTRL
 cat > "$raiz/DEBIAN/postinst" <<'POST'
 #!/bin/sh

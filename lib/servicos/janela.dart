@@ -1,10 +1,12 @@
-// A janela é SEMPRE tela cheia. Minimizar, fechar ou o botão "Minimizar" do topo
-// a tiram da tela e deixam só o ícone ao lado do relógio (bandeja / barra de
-// menus); clicar no ícone volta em tela cheia. Sair do app só pelo menu do ícone.
+// A janela abre MAXIMIZADA (desde a 1.0.6; até a 1.0.5 era tela cheia, que no
+// Windows dava problema: janela branca e a barra de tarefas escondida). Minimizar,
+// fechar ou o botão "Minimizar" do topo a tiram da tela e deixam só o ícone ao lado
+// do relógio (bandeja / barra de menus); clicar no ícone a traz de volta maximizada.
+// Sair do app só pelo menu do ícone.
 //
-// ⚠️ No macOS a tela cheia é um "espaço" próprio: esconder a janela sem sair dela
-// deixaria um espaço preto. Por isso a ordem é sair da tela cheia → esperar a
-// animação → esconder. Na volta, mostrar → focar → tela cheia.
+// ⚠️ No macOS a pessoa ainda pode entrar em tela cheia pelo botão verde, e lá a tela
+// cheia é um "espaço" próprio: esconder a janela sem sair dela deixaria um espaço
+// preto. Por isso o `paraBandeja` sai da tela cheia → espera a animação → esconde.
 import 'dart:async';
 import 'dart:io';
 
@@ -16,16 +18,17 @@ class Janela {
   static bool naBandeja = false;
   static bool _porCima = false;
 
-  /// Quem sai da tela cheia sem ser pelo nosso "minimizar" (Esc, botão verde)
-  /// volta para ela.
   static bool get indoParaBandeja => _indoParaBandeja;
 
-  static Future<void> telaCheia() async {
+  /// Mostra a janela maximizada e em primeiro plano (abrir, voltar da bandeja,
+  /// comunicado, notificação tocada).
+  static Future<void> mostrar() async {
     try {
       await windowManager.setSkipTaskbar(false);
+      if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.show();
+      if (!await windowManager.isMaximized()) await windowManager.maximize();
       await windowManager.focus();
-      if (!await windowManager.isFullScreen()) await windowManager.setFullScreen(true);
       naBandeja = false;
     } catch (_) {
       // sem gerenciador de janelas (teste): segue
@@ -33,11 +36,10 @@ class Janela {
     _repintar();
   }
 
-  /// Windows: pede quadros novos depois de mostrar e entrar em tela cheia. São várias
-  /// trocas de tamanho em sequência (maximizar, tela cheia, o ajuste de 1 px do
-  /// window_manager), e o Flutter descarta o quadro desenhado num tamanho que já
-  /// mudou — uma tela parada, como o login, não desenha outro sozinha, e a janela
-  /// ficava BRANCA até um clique no ícone da bandeja.
+  /// Windows: pede quadros novos depois de mostrar e maximizar. A janela muda de
+  /// tamanho logo depois de aparecer, e o Flutter descarta o quadro desenhado num
+  /// tamanho que já mudou — uma tela parada, como o login, não desenha outro
+  /// sozinha, e a janela ficava BRANCA até um clique no ícone da bandeja.
   static void _repintar() {
     if (!Platform.isWindows) return;
     for (final ms in const [150, 500, 1500]) {
@@ -67,9 +69,9 @@ class Janela {
     }
   }
 
-  /// Comunicado: a janela volta em tela cheia e fica POR CIMA até o "Entendi".
+  /// Comunicado: a janela volta e fica POR CIMA das outras até o "Entendi".
   static Future<void> chamarAtencao() async {
-    await telaCheia();
+    await mostrar();
     try {
       if (!_porCima) {
         await windowManager.setAlwaysOnTop(true);

@@ -28,12 +28,11 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // ⚠️ A janela NÃO aparece sozinha no primeiro quadro (o modelo do Flutter faz
-  // `Show()` aqui): quem a mostra é o Dart (`Janela.telaCheia`), depois do primeiro
+  // `Show()` aqui): quem a mostra é o Dart (`Janela.mostrar`), depois do primeiro
   // quadro — como no runner do Linux. O `Show()` daqui é `SW_SHOWNORMAL`, que tira
-  // a janela do estado maximizado em que a tela cheia do window_manager a deixa:
-  // correndo junto com a tela cheia, a janela abria BRANCA até um clique no ícone
-  // da bandeja. Sem ele, o `--oculto` (início com o Windows) também deixa de abrir
-  // a janela.
+  // a janela do estado maximizado: correndo junto com o Dart (que maximiza; até a
+  // 1.0.5, tela cheia), a janela abria BRANCA até um clique no ícone da bandeja.
+  // Sem ele, o `--oculto` (início com o Windows) também deixa de abrir a janela.
 
   return true;
 }
