@@ -43,8 +43,12 @@ for arq in "${arquivos[@]}"; do
   versao="$(echo "$nome" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
   [[ -n "$versao" ]] || { echo "Sem versão no nome: $nome" >&2; falhou=1; continue; }
 
-  remoto="/tmp/nncloud-pub-$RANDOM$RANDOM-$nome"
+  # Pasta temporária própria e o arquivo com o NOME ORIGINAL: é dele que sai o nome
+  # do instalador publicado (o que a pessoa vê ao baixar).
+  dir="/tmp/nncloud-pub-$RANDOM$RANDOM"
+  remoto="$dir/$nome"
   echo "→ $nome ($so $versao)"
+  ssh -i "$chave" "$servidor" "mkdir -m 755 '$dir'"
   scp -q -i "$chave" "$arq" "$servidor:$remoto"
   if ssh -i "$chave" "$servidor" \
       "cd '$pasta' && sudo -u www-data php -- $so $versao '$remoto' ${extra[*]:-}" < scripts/publicar-no-servidor.php; then
@@ -52,6 +56,6 @@ for arq in "${arquivos[@]}"; do
   else
     falhou=1
   fi
-  ssh -i "$chave" "$servidor" "rm -f '$remoto'" || true
+  ssh -i "$chave" "$servidor" "rm -rf '$dir'" || true
 done
 exit $falhou

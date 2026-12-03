@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') { exit(1); }
 require getcwd() . '/bootstrap.php';
+ini_set('display_errors', 'stderr');   // o bootstrap esconde os erros: aqui eles têm de aparecer
 
 use App\Core\Database;
 use App\Core\DbCloud;
@@ -34,7 +35,7 @@ use App\Core\NnCloud\Envios;
 use App\Core\NnCloud\Espacos;
 use App\Core\NnCloud\Impressao;
 use App\Core\NnCloud\Sujeitos;
-use App\Core\Setting;
+use App\Models\Setting;
 
 function falha(string $m): never { fwrite(STDERR, "ERRO: $m\n"); exit(2); }
 
