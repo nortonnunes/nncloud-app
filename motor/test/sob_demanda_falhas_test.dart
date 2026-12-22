@@ -137,6 +137,8 @@ void main() {
   late List<EventoSobDemanda> eventos;
 
   bool existe(String rel) => FileSystemEntity.typeSync(p.join(raiz, rel)) != FileSystemEntityType.notFound;
+  String raiz0() => raiz;
+  Directory tmp0() => tmp;
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('ncl_falhas');
@@ -210,13 +212,114 @@ void main() {
         reason: 'na volta seguinte, sem o Excel aberto, a versão nova chega');
   });
 
-  test('a volta completa agendada acontece sozinha quando o intervalo passa', () async {
+  test('a revisão agendada relista SÓ a pasta com problema, nunca a árvore inteira', () async {
     pr.intervaloRevolta = Duration.zero;
-    await pr.sincronizar(completo: true); // falha → revolta agendada para "agora"
-    final antes = api.chamadasFilhos['raiz']!;
+    await pr.sincronizar(completo: true); // falha → revisão agendada para "agora"
+    expect(pr.pastasARevisar, {'i1': 'Meu Drive/Contas a pagar'});
+    final raiz = api.chamadasFilhos['raiz']!;
+    final meu = api.chamadasFilhos['meu']!;
+    final i1 = api.chamadasFilhos['i1']!;
+    final ancoras = api.ancoras;
     await pr.sincronizar();
-    expect(api.chamadasFilhos['raiz'], antes + 1, reason: 'revolta pela agenda, sem precisar de "completo"');
-    expect(api.chamadasMudancas, 0);
+    expect(api.chamadasMudancas, 1, reason: 'as mudanças continuam chegando');
+    expect(api.chamadasFilhos['raiz'], raiz, reason: 'nada de percorrer a árvore');
+    expect(api.chamadasFilhos['meu'], meu);
+    expect(api.chamadasFilhos['comigo'], 1);
+    expect(api.chamadasFilhos['e5'], 1);
+    expect(api.chamadasFilhos['i1'], i1 + 1, reason: 'só a pasta do arquivo que falhou');
+    expect(api.ancoras, ancoras + 1, reason: 'nenhuma âncora de volta completa (só a das mudanças)');
+
+    nativo.emUso.clear(); // fecharam o Excel
+    await pr.sincronizar();
+    expect(nativo.ph[p.normalize(p.join(raiz0(), 'Meu Drive', 'Contas a pagar', 'aberto no Excel.xlsx'))]!.identidade, 'i2:2',
+        reason: 'na revisão seguinte, sem o Excel aberto, a versão nova chega');
+    expect(pr.pastasARevisar, isEmpty);
+    expect(pr.proximaRevisao, isNull, reason: 'tudo certo: nenhuma revisão marcada');
+    final depois = api.chamadasFilhos['i1']!;
+    await pr.sincronizar();
+    expect(api.chamadasFilhos['i1'], depois, reason: 'sem falha, a pasta não é relistada de novo');
+  });
+
+  test('a falha que se repete espera o dobro a cada revisão, até o máximo', () async {
+    await pr.sincronizar(completo: true);
+    Duration espera() => pr.proximaRevisao!.difference(DateTime.now());
+    expect(espera().inMinutes, inInclusiveRange(9, 10));
+    await pr.revisarAgora();
+    expect(espera().inMinutes, inInclusiveRange(19, 20));
+    await pr.revisarAgora();
+    expect(espera().inMinutes, inInclusiveRange(39, 40));
+    await pr.revisarAgora();
+    expect(espera().inMinutes, inInclusiveRange(59, 60), reason: 'teto de 1 h');
+    await pr.revisarAgora();
+    expect(espera().inMinutes, inInclusiveRange(59, 60));
+    nativo.emUso.clear();
+    await pr.revisarAgora();
+    expect(pr.proximaRevisao, isNull);
+    // Volta a falhar: recomeça em 10 min.
+    nativo.emUso.add(p.normalize(p.join(raiz0(), 'Meu Drive', 'Contas a pagar', 'aberto no Excel.xlsx')));
+    api.nuvem['i1']![0] = ApiFalsa.item('i2', 'i1', 'aberto no Excel.xlsx', versao: 3);
+    await pr.revisarAgora();
+    expect(pr.proximaRevisao, isNull, reason: 'sem nada para revisar, revisarAgora não marca nada');
+  });
+
+  test('pasta inteira que falha é revisada por ela mesma; as subpastas já no disco não descem de novo', () async {
+    nativo.emUso.clear();
+    api.nuvem['e5'] = [ApiFalsa.item('i20', 'e5', 'balancete.pdf'), ApiFalsa.item('i21', 'e5', 'Notas', pasta: true)];
+    api.nuvem['i21'] = [ApiFalsa.item('i22', 'i21', 'nf.pdf')];
+    api
+      ..idErro = 'i11'
+      ..erroFilhos = const ApiErro(403, 'Sem acesso.');
+    await pr.sincronizar(completo: true);
+    expect(pr.pastasARevisar, {'i11': 'Compartilhados comigo/Bruna - Teste'});
+    api.erroFilhos = null;
+    final i21 = api.chamadasFilhos['i21']!;
+    await pr.revisarAgora();
+    expect(existe('Compartilhados comigo/Bruna - Teste/nota.txt'), isTrue);
+    expect(api.chamadasFilhos['i21'], i21, reason: 'subpasta que já estava no disco não é relistada');
+    expect(pr.pastasARevisar, isEmpty);
+  });
+
+  test('na revisão, subpasta NOVA desce inteira', () async {
+    nativo.emUso.clear();
+    nativo.nomesRecusados.add('Bruna - Teste');
+    await pr.sincronizar(completo: true);
+    expect(existe('Compartilhados comigo/Bruna - Teste'), isFalse);
+    expect(pr.pastasARevisar, {'comigo': 'Compartilhados comigo'});
+    nativo.nomesRecusados.clear();
+    await pr.revisarAgora();
+    expect(existe('Compartilhados comigo/Bruna - Teste/nota.txt'), isTrue, reason: 'a pasta que faltava veio com o conteúdo');
+  });
+
+  test('falha nas mudanças marca a pasta do item para a revisão', () async {
+    nativo.emUso.clear();
+    await pr.sincronizar(completo: true);
+    expect(pr.proximaRevisao, isNull);
+    final aberto = p.normalize(p.join(raiz0(), 'Meu Drive', 'Contas a pagar', 'aberto no Excel.xlsx'));
+    nativo.emUso.add(aberto);
+    api.proximasMudancas = [ApiFalsa.item('i2', 'i1', 'aberto no Excel.xlsx', versao: 3)];
+    await pr.sincronizar();
+    expect(pr.pastasARevisar, {'i1': 'Meu Drive/Contas a pagar'});
+    expect(pr.proximaRevisao, isNotNull);
+  });
+
+  test('ao abrir o app: volta completa só se a última tiver mais de 12 h', () async {
+    nativo.emUso.clear();
+    expect(pr.completoVencido, isTrue, reason: 'nunca houve');
+    await pr.sincronizar(completo: true);
+    expect(pr.completoVencido, isFalse);
+    final outro = ProvedorSobDemanda(api: api, nativo: nativo, raiz: raiz0(), arquivoEstado: File(p.join(tmp0().path, 'explorer.json')),
+        computador: 'X')..carregar();
+    expect(outro.completoVencido, isFalse, reason: 'a data da volta completa fica gravada');
+    outro.completoEm = DateTime.now().subtract(const Duration(hours: 13));
+    expect(outro.completoVencido, isTrue);
+  });
+
+  test('as pastas a revisar sobrevivem a fechar e abrir o app', () async {
+    await pr.sincronizar(completo: true);
+    final outro = ProvedorSobDemanda(api: api, nativo: nativo, raiz: raiz0(), arquivoEstado: File(p.join(tmp0().path, 'explorer.json')),
+        computador: 'X')..carregar();
+    expect(outro.pastasARevisar, {'i1': 'Meu Drive/Contas a pagar'});
+    expect(outro.proximaRevisao, isNotNull, reason: 'revisadas no primeiro ciclo');
   });
 
   test('sem falhas não agenda volta completa: só mudanças', () async {

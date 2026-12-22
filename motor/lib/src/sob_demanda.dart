@@ -6,7 +6,9 @@
 // e entrega os bytes). O que entra na pasta sobe; "Liberar espaço" é do Explorer.
 //
 //   nuvem → disco ... `sincronizar()`: árvore inteira na primeira vez (e ao abrir o
-//                     app), depois só as mudanças (`fp/mudancas`, âncora no servidor)
+//                     app, se a última tiver mais de 12 h), depois só as mudanças
+//                     (`fp/mudancas`, âncora no servidor); o que falhar é relistado
+//                     pasta por pasta, nunca a árvore inteira de novo
 //   disco → nuvem ... `localMudou()` (observador de pasta) e as respostas a
 //                     `aoApagar` / `aoRenomear` (o Windows PERGUNTA antes de apagar
 //                     ou renomear um placeholder — dá para recusar)
@@ -163,14 +165,41 @@ class ProvedorSobDemanda {
   /// ele não mudar — senão o mesmo aviso voltaria a cada ciclo.
   final Map<String, String> _recusados = {};
 
-  /// Itens que falharam na volta (arquivo aberto em outro programa, fixado, nome que o
-  /// Windows recusa…). ⚠️ Um item ruim NÃO para a volta: antes, uma falha no Meu Drive
-  /// abortava tudo, "Compartilhados comigo" e "Drives compartilhados" nunca eram
-  /// preenchidos e a volta recomeçava a cada ciclo (caso real, nov/2026). Com falhas, a
-  /// âncora vale assim mesmo e uma nova volta completa vem em [intervaloRevolta].
-  int _falhas = 0;
-  DateTime? _proximoCompleto;
+  /// ⚠️ Um item ruim (arquivo aberto em outro programa, fixado, nome que o Windows
+  /// recusa…) NÃO para a volta: antes, uma falha no Meu Drive abortava tudo,
+  /// "Compartilhados comigo" e "Drives compartilhados" nunca eram preenchidos e a volta
+  /// recomeçava a cada ciclo (caso real, nov/2026). Com falhas, a âncora vale assim mesmo.
+  ///
+  /// As PASTAS (id → caminho) em que algo falhou. A revisão relista SÓ elas, sem
+  /// descer pelas subpastas que já estão no disco. ⚠️ Até a 1.3.1 a revisão era uma
+  /// VOLTA COMPLETA a cada 10 min: quem enxerga drives grandes listava milhares de
+  /// pastas por causa de um arquivo aberto no Excel — com vários computadores assim,
+  /// eram ~40 listagens por segundo e o servidor ficou em 96% de CPU (21/12/2026).
+  final Map<String, String> _refazer = {};
+
+  /// Uma falha que não deu para prender a uma pasta (o pai não está no índice): a
+  /// revisão seguinte é uma volta completa — com o mesmo intervalo crescente.
+  bool _revisaoCompleta = false;
+  DateTime? _proximaRevisao;
+  int _rodadasComFalha = 0;
+
+  /// Espera da 1ª revisão; com a falha se repetindo, dobra até [intervaloMaximo].
   Duration intervaloRevolta = const Duration(minutes: 10);
+  Duration intervaloMaximo = const Duration(hours: 1);
+
+  /// Quando a última volta completa terminou. Ao abrir o app, só refaz a árvore
+  /// inteira se ela tiver mais que [validadeCompleto] (senão, só as mudanças).
+  DateTime? completoEm;
+  Duration validadeCompleto = const Duration(hours: 12);
+
+  bool get completoVencido =>
+      ancora == null || completoEm == null || DateTime.now().difference(completoEm!) > validadeCompleto;
+
+  /// Para os testes e o registro: quando é a próxima revisão (null = nenhuma).
+  DateTime? get proximaRevisao => _proximaRevisao;
+
+  /// Para os testes e o registro: as pastas que a próxima revisão relista.
+  Map<String, String> get pastasARevisar => Map.unmodifiable(_refazer);
 
   ProvedorSobDemanda({
     required this.api,
@@ -195,9 +224,17 @@ class ProvedorSobDemanda {
       indice
         ..clear()
         ..addAll(((j['indice'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')));
+      completoEm = DateTime.tryParse('${j['completo_em'] ?? ''}');
+      _refazer
+        ..clear()
+        ..addAll(((j['refazer'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')));
+      // Falhas de antes de fechar o app: revisadas no primeiro ciclo.
+      _proximaRevisao = _refazer.isEmpty ? null : DateTime.now();
     } catch (_) {
       ancora = null;
       indice.clear();
+      completoEm = null;
+      _refazer.clear();
     }
   }
 
@@ -205,7 +242,12 @@ class ProvedorSobDemanda {
     try {
       arquivoEstado.parent.createSync(recursive: true);
       final tmp = File('${arquivoEstado.path}.tmp');
-      tmp.writeAsStringSync(jsonEncode({'ancora': ancora, 'indice': indice}));
+      tmp.writeAsStringSync(jsonEncode({
+        'ancora': ancora,
+        'indice': indice,
+        'completo_em': completoEm?.toIso8601String(),
+        'refazer': _refazer,
+      }));
       tmp.renameSync(arquivoEstado.path);
     } catch (_) {}
   }
@@ -214,6 +256,10 @@ class ProvedorSobDemanda {
   void esquecer() {
     ancora = null;
     indice.clear();
+    completoEm = null;
+    _refazer.clear();
+    _revisaoCompleta = false;
+    _proximaRevisao = null;
     try {
       if (arquivoEstado.existsSync()) arquivoEstado.deleteSync();
     } catch (_) {}
@@ -303,58 +349,132 @@ class ProvedorSobDemanda {
   // ===================================================================
 
   /// Põe o disco igual à nuvem: a árvore inteira na primeira vez, depois só as mudanças.
+  ///
+  /// ⚠️ A volta completa (uma listagem por PASTA) só acontece na primeira vez, com a
+  /// âncora vencida, com algo que só ela resolve ([_completoPendente]) ou quando quem
+  /// chama pede. O que falhou é revisado pasta por pasta ([_revisar]).
   Future<void> sincronizar({bool completo = false}) => _serial(() async {
-        final revolta = _proximoCompleto != null && !DateTime.now().isBefore(_proximoCompleto!);
-        if (completo || ancora == null || _completoPendente || revolta) {
+        if (completo || ancora == null || _completoPendente) {
           await _completo();
-        } else {
-          await _mudancas();
+          return;
         }
+        await _mudancas();
+        final r = _proximaRevisao;
+        if (r != null && !DateTime.now().isBefore(r)) await _revisar();
       });
+
+  /// Revisa agora o que falhou, sem esperar a data marcada (testes e "tentar de novo").
+  Future<void> revisarAgora() => _serial(_revisar);
 
   Future<void> _completo() async {
     final a = await api.fpAncora();   // ANTES de percorrer: o que mudar durante a volta vem depois
     _completoPendente = false;
-    _falhas = 0;
+    _revisaoCompleta = false;
+    _refazer.clear();
     indice
       ..clear()
       ..['raiz'] = '';
     await _popular('raiz', '');
-    // Vale MESMO com itens que falharam (senão nada mais chegaria): eles são tentados
-    // de novo na volta completa seguinte, daqui a [intervaloRevolta].
+    // Vale MESMO com itens que falharam (senão nada mais chegaria): as pastas deles
+    // são relistadas sozinhas na revisão ([_agendarRevisao]).
     ancora = a;
-    _proximoCompleto = _falhas > 0 ? DateTime.now().add(intervaloRevolta) : null;
+    completoEm = DateTime.now();
+    _agendarRevisao();
     _salvar();
+  }
+
+  /// Relista só as pastas em que algo falhou — sem descer pelas subpastas que já
+  /// estão no disco (as que faltavam descem inteiras). Falhou de novo: a próxima
+  /// revisão espera o dobro, até [intervaloMaximo].
+  Future<void> _revisar() async {
+    if (_revisaoCompleta) {
+      await _completo();
+      return;
+    }
+    // Pais antes dos filhos: a pasta de cima pode criar a de baixo.
+    final lista = _refazer.entries.toList()..sort((a, b) => a.value.length.compareTo(b.value.length));
+    _refazer.clear();
+    for (var i = 0; i < lista.length; i++) {
+      final id = lista[i].key;
+      // A pasta pode ter mudado de lugar (as mudanças acertam o índice) ou sumido.
+      final rel = id == 'raiz' ? '' : indice[id];
+      if (rel == null) continue;
+      try {
+        await _isolado(rel, () => _popular(id, rel, recursivo: false), id, rel);
+      } catch (_) {
+        // Sem rede: o que não foi revisado volta para a lista e tenta no próximo ciclo.
+        for (final e in lista.skip(i)) {
+          _refazer.putIfAbsent(e.key, () => e.value);
+        }
+        _salvar();
+        rethrow;
+      }
+    }
+    _agendarRevisao();
+    _salvar();
+  }
+
+  void _agendarRevisao() {
+    if (_refazer.isEmpty && !_revisaoCompleta) {
+      _proximaRevisao = null;
+      _rodadasComFalha = 0;
+      return;
+    }
+    var espera = intervaloRevolta * (1 << (_rodadasComFalha > 10 ? 10 : _rodadasComFalha));
+    if (espera > intervaloMaximo) espera = intervaloMaximo;
+    _rodadasComFalha++;
+    _proximaRevisao = DateTime.now().add(espera);
   }
 
   /// Sem rede, servidor fora ou computador desconectado: isso interrompe a volta (a
   /// próxima tenta tudo). Qualquer outro erro é do ITEM e a volta segue.
   static bool _interrompe(Object e) => e is ApiErro && (e.transitorio || e.desconectado);
 
-  void _falhou(String rel, Object e) {
-    _falhas++;
-    _proximoCompleto ??= DateTime.now().add(intervaloRevolta);
+  /// [pastaId]/[pastaRel]: a pasta que a revisão relista para tentar de novo. Sem
+  /// ela, vale a pasta de cima do caminho (se estiver no índice); sem nenhuma, a
+  /// revisão seguinte é uma volta completa.
+  void _falhou(String rel, Object e, [String? pastaId, String? pastaRel]) {
+    if (pastaId != null && pastaRel != null) {
+      _refazer[pastaId] = pastaRel;
+    } else {
+      final pai = _paiDe(rel);
+      final id = _idDoCaminho(pai);
+      if (id != null) {
+        _refazer[id] = pai;
+      } else {
+        _revisaoCompleta = true;
+      }
+    }
     _ev('problema', rel, 'não foi possível pôr no computador: $e');
   }
 
+  /// O id da pasta da nuvem neste caminho ('' = a raiz). null = não está no índice.
+  String? _idDoCaminho(String rel) {
+    if (rel.isEmpty) return 'raiz';
+    for (final e in indice.entries) {
+      if (e.value == rel && e.key != 'raiz') return e.key;
+    }
+    return null;
+  }
+
   /// Um item (ou uma subpasta inteira): o erro dele vira problema e a volta continua.
-  Future<void> _isolado(String rel, Future<void> Function() f) async {
+  Future<void> _isolado(String rel, Future<void> Function() f, [String? pastaId, String? pastaRel]) async {
     try {
       await f();
     } catch (e) {
       if (_interrompe(e)) rethrow;
-      _falhou(rel, e);
+      _falhou(rel, e, pastaId, pastaRel);
     }
   }
 
   /// Placeholders em lote; se o lote falha, um a um — o ruim vira problema, os outros aparecem.
-  Future<void> _criar(String rel, List<NovoPlaceholder> novos) async {
+  Future<void> _criar(String rel, List<NovoPlaceholder> novos, String pastaId) async {
     try {
       await nativo.criarPlaceholders(_abs(rel), novos);
     } catch (e) {
       if (_interrompe(e)) rethrow;
       for (final n in novos) {
-        await _isolado(_junta(rel, n.nome), () => nativo.criarPlaceholders(_abs(rel), [n]));
+        await _isolado(_junta(rel, n.nome), () => nativo.criarPlaceholders(_abs(rel), [n]), pastaId, rel);
       }
     }
   }
@@ -373,11 +493,15 @@ class ProvedorSobDemanda {
   NovoPlaceholder _np(ItemFp f) => NovoPlaceholder(f.nome, f.identidade, f.pasta, f.tamanho, f.criadoMs, f.modificadoMs);
 
   /// Uma pasta da nuvem e tudo abaixo dela (a população é COMPLETA: o Explorer não pergunta).
-  Future<void> _popular(String id, String rel) async {
+  ///
+  /// [recursivo] = false (a revisão): acerta só esta pasta e desce apenas pelas
+  /// subpastas que ainda não estavam no disco (essas descem inteiras).
+  Future<void> _popular(String id, String rel, {bool recursivo = true}) async {
     final filhos = await _filhos(id);
     final chaves = {for (final f in filhos) chaveNome(f.nome)};
     final novos = <NovoPlaceholder>[];
     final aEnviar = <String>[];
+    final pastasNovas = <String>{};
     for (final f in filhos) {
       final fr = _junta(rel, f.nome);
       indice[f.id] = fr;
@@ -385,25 +509,31 @@ class ProvedorSobDemanda {
         final est = await nativo.estado(_abs(fr));
         if (est == null) {
           novos.add(_np(f));
+          if (f.pasta) pastasNovas.add(f.id);
         } else if (est.placeholder && idDaIdentidade(est.identidade) == f.id) {
           if (!f.pasta) await _conferirArquivo(fr, f, est);
         } else if (est.placeholder) {
           // Placeholder de OUTRO item com este nome (apagado e recriado na nuvem).
-          if (est.emDia && await _apagarLocal(fr)) novos.add(_np(f));
+          if (est.emDia && await _apagarLocal(fr)) {
+            novos.add(_np(f));
+            if (f.pasta) pastasNovas.add(f.id);
+          }
         } else if (est.pasta && f.pasta) {
           // Pasta comum com o nome de uma pasta da nuvem: viram a mesma (o conteúdo se acerta abaixo).
           await nativo.converter(_abs(fr), f.identidade);
+          pastasNovas.add(f.id);
         } else {
           // Arquivo deste computador com o nome de um item da nuvem: o local vira a cópia de conflito.
           final livre = _nomeLivre(rel, nomeConflito(f.nome, computador, DateTime.now()));
           await nativo.mover(_abs(fr), _abs(_junta(rel, livre)));
           aEnviar.add(_junta(rel, livre));
           novos.add(_np(f));
+          if (f.pasta) pastasNovas.add(f.id);
           _ev('conflito', _junta(rel, livre), 'a versão deste computador foi guardada com outro nome');
         }
-      });
+      }, id, rel);
     }
-    if (novos.isNotEmpty) await _criar(rel, novos);
+    if (novos.isNotEmpty) await _criar(rel, novos, id);
     // O que está no disco e a nuvem não tem.
     final dir = Directory(_abs(rel));
     var locais = const <FileSystemEntity>[];
@@ -411,7 +541,7 @@ class ProvedorSobDemanda {
       try {
         locais = dir.listSync(followLinks: false);
       } catch (e) {
-        _falhou(rel, e);
+        _falhou(rel, e, id, rel);
       }
     }
     for (final e in locais) {
@@ -427,16 +557,21 @@ class ProvedorSobDemanda {
         } else {
           aEnviar.add(er);
         }
-      });
+      }, id, rel);
     }
     for (final r in aEnviar) {
-      await _isolado(r, () => _enviarLocal(r));
+      await _isolado(r, () => _enviarLocal(r), id, rel);
     }
     // Cada subpasta à parte: um problema no Meu Drive não deixa "Compartilhados comigo"
-    // e "Drives compartilhados" vazios.
+    // e "Drives compartilhados" vazios. A que falhar inteira é relistada na revisão.
     for (final f in filhos.where((f) => f.pasta)) {
+      if (!recursivo && !pastasNovas.contains(f.id)) continue;
       final fr = indice[f.id];
-      if (fr != null) await _isolado(fr, () => _popular(f.id, fr));
+      if (fr == null) continue;
+      // Não deu para criar a pasta: esta (a de cima) já está marcada para a revisão,
+      // que a cria e a preenche — descer agora só produziria falhas repetidas.
+      if (FileSystemEntity.typeSync(_abs(fr), followLinks: false) != FileSystemEntityType.directory) continue;
+      await _isolado(fr, () => _popular(f.id, fr), f.id, fr);
     }
   }
 
@@ -482,10 +617,12 @@ class ProvedorSobDemanda {
           try {
             if (!await _aplicar(it)) prox.add(it);
           } catch (e) {
-            // Um item que não dá para aplicar não trava a fila: a âncora anda e ele é
-            // tentado de novo na volta completa (que vem em [intervaloRevolta]).
+            // Um item que não dá para aplicar não trava a fila: a âncora anda e a
+            // pasta dele é relistada na revisão (pai fora do índice: volta completa).
             if (_interrompe(e)) rethrow;
-            _falhou(indice[it.id] ?? it.nome, e);
+            final paiRel = it.pai == null ? null : (it.pai == 'raiz' ? '' : indice[it.pai]);
+            if (paiRel == null) _revisaoCompleta = true;
+            _falhou(indice[it.id] ?? it.nome, e, paiRel == null ? 'raiz' : it.pai, paiRel ?? '');
           }
         }
         if (prox.length == pendentes.length) break;
@@ -505,7 +642,12 @@ class ProvedorSobDemanda {
       mais = m['mais'] == true;
       _salvar();
     }
-    if (_completoPendente) await _completo();
+    if (_completoPendente) {
+      await _completo();
+    } else if (_proximaRevisao == null && (_refazer.isNotEmpty || _revisaoCompleta)) {
+      _agendarRevisao();
+      _salvar();
+    }
   }
 
   /// false = o pai ainda não está no disco (tenta depois).

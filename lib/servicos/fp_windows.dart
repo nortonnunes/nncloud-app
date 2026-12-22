@@ -214,7 +214,11 @@ class SobDemandaWindows {
     registrar('conectado em $raiz');
     _observar(raiz);
     unawaited(_seguro(() async {
-      await pr.sincronizar(completo: true);
+      // A árvore inteira só se a última volta completa tiver mais de 12 h (ou nunca
+      // houve): abrir o app de novo não relista milhares de pastas (1.3.2).
+      final completo = pr.completoVencido;
+      registrar(completo ? 'volta completa ao abrir' : 'ao abrir: só as mudanças (volta completa recente)');
+      await pr.sincronizar(completo: completo);
       await _conferir(pr);
     }));
     return null;
