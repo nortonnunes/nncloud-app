@@ -147,7 +147,13 @@ class TelaVisaoGeral extends StatelessWidget {
                     dense: true,
                     leading: Icon(_icone(a.tipo), color: Cores.situacao(context, a.tipo == 'erro' ? 'erro' : (a.tipo == 'conflito' ? 'alerta' : 'neutro'))),
                     title: Text(a.caminho.isEmpty ? (a.detalhe ?? '') : a.caminho, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${_rotulo(a.tipo)} · ${DateFormat.Hm().format(a.quando)}'),
+                    subtitle: Text(
+                      '${_rotulo(a.tipo)} · ${DateFormat.Hm().format(a.quando)}'
+                      // O motivo: sem ele a linha dizia só o nome do arquivo e "Erro".
+                      '${a.caminho.isNotEmpty && (a.tipo == 'erro' || a.tipo == 'conflito') && (a.detalhe ?? '').isNotEmpty ? ' · ${a.detalhe}' : ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ]),
             ),
@@ -233,6 +239,7 @@ String _rotulo(String t) => switch (t) {
       'baixado' => 'Baixado',
       'conflito' => 'Conflito: as duas versões foram guardadas',
       'liberado' => 'Só na nuvem: saiu deste computador',
+      'removido' => 'Removido',
       'erro' => 'Erro',
       'pausado' => 'Pasta parada',
       _ => t,

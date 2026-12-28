@@ -514,10 +514,14 @@ flutter::EncodableValue CriarPlaceholders(const std::wstring& pasta, const flutt
   flutter::EncodableList res;
   if (infos.empty()) return flutter::EncodableValue(res);
   DWORD feitos = 0;
-  CfCreatePlaceholders(pasta.c_str(), infos.data(), static_cast<DWORD>(infos.size()), CF_CREATE_FLAG_NONE, &feitos);
+  HRESULT hr = CfCreatePlaceholders(pasta.c_str(), infos.data(), static_cast<DWORD>(infos.size()), CF_CREATE_FLAG_NONE, &feitos);
+  // A chamada inteira falhou antes de olhar os itens (a pasta não existe, por exemplo):
+  // o resultado de cada um fica em "sucesso" sem nada ter sido criado.
+  const bool nada = FAILED(hr) && feitos == 0;
   for (const auto& c : infos) {
     // Já existia = tudo bem (alguém criou antes, ou o nome está ocupado — o Dart decide).
-    res.push_back(flutter::EncodableValue(SUCCEEDED(c.Result) || c.Result == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)));
+    const bool existia = c.Result == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
+    res.push_back(flutter::EncodableValue(existia || (SUCCEEDED(c.Result) && !nada)));
   }
   return flutter::EncodableValue(res);
 }

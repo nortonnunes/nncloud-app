@@ -65,7 +65,9 @@ class Controle extends ChangeNotifier {
   /// Antes disso a aba Pastas não aparece no Mac nem no Windows (senão ela piscaria
   /// enquanto o app conecta).
   bool fpConferido = false;
-  final List<String> fpProblemas = [];
+  Map<String, String> get fpProblemas => fpProblemasTeste ?? _win?.provedor?.problemas ?? const {};
+  @visibleForTesting
+  Map<String, String>? fpProblemasTeste;
   String? fpErro;
   bool get fpLiberar => arm.pref<bool>('fp_liberar', false);
 
@@ -93,7 +95,10 @@ class Controle extends ChangeNotifier {
   String get plataforma => Platform.isWindows ? 'windows' : (Platform.isLinux ? 'linux' : 'macos');
 
   int get pendentes => resultados.values.fold(0, (s, r) => s + r.pendentes);
-  List<String> get problemas => [for (final r in resultados.values) ...r.problemas, ...fpProblemas];
+  List<String> get problemas => [
+        for (final r in resultados.values) ...r.problemas,
+        for (final e in fpProblemas.entries) '${e.key}: ${e.value}',
+      ];
   /// Dá para criar pasta sincronizada nova? No Mac e no Windows o caminho é o NN Cloud
   /// no Finder/Explorador; as pastas sincronizadas ficam só no Linux e onde o sistema não
   /// tem o NN Cloud no gerenciador de arquivos.
@@ -353,10 +358,6 @@ class Controle extends ChangeNotifier {
     final tipo = e.tipo == 'problema' ? 'erro' : e.tipo;
     atividade.insert(0, LinhaAtividade(tipo, e.caminho, detalhe: e.detalhe));
     if (atividade.length > 300) atividade.removeLast();
-    if (e.tipo == 'problema') {
-      fpProblemas.insert(0, e.caminho.isEmpty ? (e.detalhe ?? '') : '${e.caminho}: ${e.detalhe ?? ''}');
-      if (fpProblemas.length > 50) fpProblemas.removeLast();
-    }
     notifyListeners();
   }
 
@@ -379,7 +380,6 @@ class Controle extends ChangeNotifier {
       fpErro = e;
       if (e == null) {
         fpLigado = false;
-        fpProblemas.clear();
       }
       notifyListeners();
       final ficou = e == null && Directory(raiz).existsSync() && Directory(raiz).listSync().isNotEmpty;

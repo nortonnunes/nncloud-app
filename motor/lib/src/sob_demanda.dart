@@ -6,7 +6,7 @@
 // e entrega os bytes). O que entra na pasta sobe; "Liberar espaço" é do Explorer.
 //
 //   nuvem → disco ... `sincronizar()`: árvore inteira na primeira vez (e ao abrir o
-//                     app, se a última tiver mais de 12 h), depois só as mudanças
+//                     app, se a última tiver mais de 3 dias), depois só as mudanças
 //                     (`fp/mudancas`, âncora no servidor); o que falhar é relistado
 //                     pasta por pasta, nunca a árvore inteira de novo
 //   disco → nuvem ... `localMudou()` (observador de pasta) e as respostas a
@@ -23,6 +23,10 @@
 // ⚠️ Nada aqui lê o CONTEÚDO de um placeholder que pode não estar no disco: ler
 // faria o Windows pedir o download ao próprio app (o nativo recusa esse caso).
 // Só se lê arquivo que não é placeholder ou que foi editado (fora de "em dia").
+// ⚠️⚠️ O que um caminho É (pasta? da nuvem?) pergunta-se ao [NativoNuvem.estado],
+// NUNCA ao `FileSystemEntity.typeSync(followLinks: false)`: no Windows ele responde
+// `link` para tudo que é da nuvem, e a 1.3.2 não entrava em pasta nenhuma por isso
+// (ver disco.dart).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -30,6 +34,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'api.dart';
+import 'disco.dart';
 import 'ignorados.dart';
 import 'impressao.dart';
 import 'nomes.dart';
@@ -155,7 +160,21 @@ class ProvedorSobDemanda {
   String? ancora;
   /// id do domínio → caminho relativo ('/' como separador; '' = a raiz).
   final Map<String, String> indice = {};
+
+  /// Falta uma volta completa. ⚠️ Só sai de `true` quando ela termina INTEIRA: caiu a
+  /// rede no meio (ou o servidor pediu para esperar), a próxima tenta de novo.
   bool _completoPendente = false;
+
+  /// Versão do arquivo de estado. O gravado pela 1.3.2 (sem formato) só conhece as
+  /// pastas de cima: quem vem dele faz UMA volta completa ao atualizar.
+  static const int _formato = 2;
+
+  /// Durante a volta completa: os ids que existem na nuvem (o resto sai do índice no fim).
+  Set<String>? _vistos;
+
+  /// Durante a volta: os filhos de cada pasta, vindos de uma vez ([_lerArvore]).
+  Map<String, List<ItemFp>>? _arvore;
+  DateTime? _semArvoreAte;
   int? _meuDrive;
   Future<void> _fila = Future.value();
   final Set<String> _sujos = {};
@@ -164,6 +183,23 @@ class ProvedorSobDemanda {
   /// caminho → como ele estava. A conferência do disco não tenta de novo enquanto
   /// ele não mudar — senão o mesmo aviso voltaria a cada ciclo.
   final Map<String, String> _recusados = {};
+
+  /// Já está na nuvem, mas o Windows não deixou ligar o arquivo daqui ao item (aberto
+  /// em outro programa…): caminho → identidade e como ele estava. A conferência do
+  /// disco tenta ligar de novo SEM enviar outra vez — enviar a cada ciclo criava uma
+  /// "(conflito de …)" por vez.
+  final Map<String, ({String identidade, String assinatura})> _aLigar = {};
+
+  /// O jeito do Office (e de outros programas) de salvar: renomeia o original para um
+  /// nome temporário, põe o arquivo novo no lugar e apaga o temporário. Para a nuvem
+  /// isso é UMA versão nova do mesmo arquivo: caminho original → o que ele era.
+  /// ⚠️ Sem isto, cada "Salvar" criava um item novo e mandava o antigo para a lixeira
+  /// — perdia o compartilhamento e gerava conflito nos outros computadores.
+  final Map<String, ({String identidade, String temporario, DateTime quando})> _trocas = {};
+
+  /// O que está com problema AGORA (caminho → o motivo). Some sozinho quando se resolve.
+  final Map<String, String> _problemas = {};
+  Map<String, String> get problemas => Map.unmodifiable(_problemas);
 
   /// ⚠️ Um item ruim (arquivo aberto em outro programa, fixado, nome que o Windows
   /// recusa…) NÃO para a volta: antes, uma falha no Meu Drive abortava tudo,
@@ -180,6 +216,7 @@ class ProvedorSobDemanda {
   /// Uma falha que não deu para prender a uma pasta (o pai não está no índice): a
   /// revisão seguinte é uma volta completa — com o mesmo intervalo crescente.
   bool _revisaoCompleta = false;
+  bool _relistar = false;   // ver [_relistarJa]
   DateTime? _proximaRevisao;
   int _rodadasComFalha = 0;
 
@@ -190,10 +227,11 @@ class ProvedorSobDemanda {
   /// Quando a última volta completa terminou. Ao abrir o app, só refaz a árvore
   /// inteira se ela tiver mais que [validadeCompleto] (senão, só as mudanças).
   DateTime? completoEm;
-  Duration validadeCompleto = const Duration(hours: 12);
+  /// ⚠️ É só uma rede: as mudanças vêm pela âncora e o que falha é relistado à parte.
+  Duration validadeCompleto = const Duration(days: 3);
 
   bool get completoVencido =>
-      ancora == null || completoEm == null || DateTime.now().difference(completoEm!) > validadeCompleto;
+      ancora == null || completoEm == null || _completoPendente || DateTime.now().difference(completoEm!) > validadeCompleto;
 
   /// Para os testes e o registro: quando é a próxima revisão (null = nenhuma).
   DateTime? get proximaRevisao => _proximaRevisao;
@@ -225,6 +263,15 @@ class ProvedorSobDemanda {
         ..clear()
         ..addAll(((j['indice'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')));
       completoEm = DateTime.tryParse('${j['completo_em'] ?? ''}');
+      _completoPendente = j['formato'] != _formato;
+      _trocas
+        ..clear()
+        ..addAll(((j['trocas'] as Map?) ?? {}).map((k, v) => MapEntry(
+            '$k', (identidade: '${(v as List)[0]}', temporario: '${v[1]}', quando: DateTime.fromMillisecondsSinceEpoch(0)))));
+      _aLigar
+        ..clear()
+        ..addAll(((j['a_ligar'] as Map?) ?? {}).map((k, v) =>
+            MapEntry('$k', (identidade: '${(v as List)[0]}', assinatura: '${v[1]}'))));
       _refazer
         ..clear()
         ..addAll(((j['refazer'] as Map?) ?? {}).map((k, v) => MapEntry('$k', '$v')));
@@ -235,18 +282,40 @@ class ProvedorSobDemanda {
       indice.clear();
       completoEm = null;
       _refazer.clear();
+      _trocas.clear();
+      _aLigar.clear();
     }
   }
 
+  /// O índice mudou por algo daqui (envio, renomeação) e ainda não foi para o disco.
+  /// ⚠️ Sem gravar, fechar o app perdia o item recém-enviado: apagado na nuvem depois,
+  /// ele ficava neste computador para sempre (ninguém sabia que caminho era aquele id).
+  bool _porSalvar = false;
+  Timer? _timerSalvar;
+
+  /// Grava daqui a um instante: mover mil arquivos pergunta mil vezes, e cada gravação
+  /// escreve o índice inteiro.
+  void _salvarLogo() {
+    if (!_porSalvar) return;
+    if (esperaGravacao == Duration.zero) return _salvar();
+    _timerSalvar ??= Timer(esperaGravacao, _salvar);
+  }
+
   void _salvar() {
+    _timerSalvar?.cancel();
+    _timerSalvar = null;
+    _porSalvar = false;
     try {
       arquivoEstado.parent.createSync(recursive: true);
       final tmp = File('${arquivoEstado.path}.tmp');
       tmp.writeAsStringSync(jsonEncode({
+        'formato': _completoPendente ? 0 : _formato,
         'ancora': ancora,
         'indice': indice,
         'completo_em': completoEm?.toIso8601String(),
         'refazer': _refazer,
+        'trocas': {for (final e in _trocas.entries) e.key: [e.value.identidade, e.value.temporario]},
+        'a_ligar': {for (final e in _aLigar.entries) e.key: [e.value.identidade, e.value.assinatura]},
       }));
       tmp.renameSync(arquivoEstado.path);
     } catch (_) {}
@@ -259,7 +328,12 @@ class ProvedorSobDemanda {
     completoEm = null;
     _refazer.clear();
     _revisaoCompleta = false;
+    _completoPendente = false;
     _proximaRevisao = null;
+    _recusados.clear();
+    _aLigar.clear();
+    _trocas.clear();
+    _problemas.clear();
     try {
       if (arquivoEstado.existsSync()) arquivoEstado.deleteSync();
     } catch (_) {}
@@ -299,7 +373,20 @@ class ProvedorSobDemanda {
   static String _paiDe(String rel) => rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
   static String _nomeDe(String rel) => rel.contains('/') ? rel.substring(rel.lastIndexOf('/') + 1) : rel;
 
-  void _ev(String tipo, String caminho, [String? detalhe]) => aoEvento?.call(EventoSobDemanda(tipo, caminho, detalhe));
+  void _ev(String tipo, String caminho, [String? detalhe]) {
+    if (tipo == 'problema') {
+      _problemas[caminho] = detalhe ?? '';
+    } else {
+      _problemas.remove(caminho);
+    }
+    aoEvento?.call(EventoSobDemanda(tipo, caminho, detalhe));
+  }
+
+  void _indexar(String id, String rel) {
+    if (indice[id] != rel) _porSalvar = true;
+    indice[id] = rel;
+    _vistos?.add(id);
+  }
 
   void _moverIndice(String de, String para) {
     final novos = <String, String>{};
@@ -311,6 +398,7 @@ class ProvedorSobDemanda {
       }
     });
     indice.addAll(novos);
+    _porSalvar = true;
   }
 
   void _tirarDoIndice(String rel) => indice.removeWhere((_, r) => r == rel || r.startsWith('$rel/'));
@@ -340,8 +428,9 @@ class ProvedorSobDemanda {
   Future<String?> _idDaPasta(String rel) async {
     if (rel.isEmpty) return 'raiz';
     final est = await nativo.estado(_abs(rel));
-    if (est == null || !est.placeholder || !est.pasta) return null;
-    return idDaIdentidade(est.identidade);
+    if (est == null || !est.pasta) return null;
+    // Pasta que já está na nuvem e o Windows não deixou ligar ainda: vale a da nuvem.
+    return est.placeholder ? idDaIdentidade(est.identidade) : _aLigar[rel]?.identidade;
   }
 
   // ===================================================================
@@ -350,31 +439,55 @@ class ProvedorSobDemanda {
 
   /// Põe o disco igual à nuvem: a árvore inteira na primeira vez, depois só as mudanças.
   ///
-  /// ⚠️ A volta completa (uma listagem por PASTA) só acontece na primeira vez, com a
-  /// âncora vencida, com algo que só ela resolve ([_completoPendente]) ou quando quem
-  /// chama pede. O que falhou é revisado pasta por pasta ([_revisar]).
+  /// ⚠️ A volta completa só acontece na primeira vez, com a âncora vencida, quando a
+  /// anterior não terminou ([_completoPendente]) ou quando quem chama pede. O que falhou
+  /// é revisado pasta por pasta ([_revisar]).
   Future<void> sincronizar({bool completo = false}) => _serial(() async {
-        if (completo || ancora == null || _completoPendente) {
-          await _completo();
-          return;
+        try {
+          await _sincronizar(completo);
+        } finally {
+          // Caiu a rede no meio: o que já foi posto no disco precisa estar no índice.
+          if (_porSalvar) _salvar();
         }
-        await _mudancas();
-        final r = _proximaRevisao;
-        if (r != null && !DateTime.now().isBefore(r)) await _revisar();
       });
+
+  Future<void> _sincronizar(bool completo) async {
+    if (completo) _completoPendente = true;
+    if (ancora == null || _completoPendente) {
+      try {
+        await _completo();
+        return;
+      } on ApiErro catch (e) {
+        // O servidor pediu para esperar a vez (ele limita as voltas completas):
+        // enquanto isso as mudanças continuam chegando.
+        if (e.status != 429 || ancora == null) rethrow;
+      }
+    }
+    await _mudancas();
+    final r = _proximaRevisao;
+    if (r != null && !DateTime.now().isBefore(r)) await _revisar();
+  }
 
   /// Revisa agora o que falhou, sem esperar a data marcada (testes e "tentar de novo").
   Future<void> revisarAgora() => _serial(_revisar);
 
   Future<void> _completo() async {
+    _completoPendente = true;
     final a = await api.fpAncora();   // ANTES de percorrer: o que mudar durante a volta vem depois
-    _completoPendente = false;
     _revisaoCompleta = false;
     _refazer.clear();
-    indice
-      ..clear()
-      ..['raiz'] = '';
-    await _popular('raiz', '');
+    // ⚠️ O índice NÃO é esvaziado: interrompida no meio, a volta deixaria só as pastas
+    // de cima nele. O que a nuvem não tem mais sai no fim, com a volta inteira feita.
+    _vistos = {};
+    _indexar('raiz', '');
+    try {
+      await _popular('raiz', '');
+      indice.removeWhere((id, _) => !_vistos!.contains(id));
+    } finally {
+      _vistos = null;
+      _arvore = null;
+    }
+    _completoPendente = false;
     // Vale MESMO com itens que falharam (senão nada mais chegaria): as pastas deles
     // são relistadas sozinhas na revisão ([_agendarRevisao]).
     ancora = a;
@@ -415,6 +528,11 @@ class ProvedorSobDemanda {
   }
 
   void _agendarRevisao() {
+    if (_relistar && _refazer.isNotEmpty) {
+      _relistar = false;
+      _proximaRevisao = DateTime.now();
+      return;
+    }
     if (_refazer.isEmpty && !_revisaoCompleta) {
       _proximaRevisao = null;
       _rodadasComFalha = 0;
@@ -424,6 +542,15 @@ class ProvedorSobDemanda {
     if (espera > intervaloMaximo) espera = intervaloMaximo;
     _rodadasComFalha++;
     _proximaRevisao = DateTime.now().add(espera);
+  }
+
+  /// Esta pasta precisa ser relistada já no próximo ciclo (não é falha: algo mudou de
+  /// nome aqui e o lugar antigo é de outro item da nuvem).
+  void _relistarJa(String id, String rel) {
+    _refazer[id] = rel;
+    _porSalvar = true;
+    _relistar = true;
+    _proximaRevisao = DateTime.now();
   }
 
   /// Sem rede, servidor fora ou computador desconectado: isso interrompe a volta (a
@@ -445,8 +572,14 @@ class ProvedorSobDemanda {
         _revisaoCompleta = true;
       }
     }
-    _ev('problema', rel, 'não foi possível pôr no computador: $e');
+    _ev('problema', rel, 'não foi possível pôr no computador: ${_motivo(e)}');
   }
+
+  static String _motivo(Object e) => switch (e) {
+        ApiErro() => e.mensagem,
+        FileSystemException() => e.osError?.message.trim() ?? e.message,
+        _ => '$e',
+      };
 
   /// O id da pasta da nuvem neste caminho ('' = a raiz). null = não está no índice.
   String? _idDoCaminho(String rel) {
@@ -479,7 +612,42 @@ class ProvedorSobDemanda {
     }
   }
 
-  Future<List<ItemFp>> _filhos(String id) async {
+  /// Tudo o que há abaixo de [id], agrupado pela pasta — a árvore de um drive inteiro em
+  /// poucos pedidos. null = o servidor ainda não tem esta listagem (vai pasta a pasta).
+  Future<Map<String, List<ItemFp>>?> _lerArvore(String id) async {
+    if (_semArvoreAte != null && DateTime.now().isBefore(_semArvoreAte!)) return null;
+    final out = <String, List<ItemFp>>{id: []};
+    var depois = 0;
+    var mais = true;
+    try {
+      while (mais) {
+        final r = await api.fpArvore(id, depois);
+        for (final j in (r['itens'] as List?) ?? const []) {
+          final f = ItemFp.deJson(j as Map);
+          if (f.pasta) out.putIfAbsent(f.id, () => []);
+          out.putIfAbsent(f.pai ?? id, () => []).add(f);
+        }
+        mais = r['mais'] == true;
+        final n = (r['depois_de'] as num?)?.toInt() ?? 0;
+        // ⚠️ Resposta que não anda = listagem pela metade. Usá-la tiraria do computador
+        // o que faltou nela: vai pasta a pasta.
+        if (mais && n <= depois) return null;
+        depois = n;
+      }
+    } on ApiErro catch (e) {
+      if (_interrompe(e)) rethrow;
+      if (e.status == 404 || e.status == 405) _semArvoreAte = DateTime.now().add(const Duration(hours: 1));
+      return null;
+    }
+    return out;
+  }
+
+  /// Os filhos de uma pasta. [agora] = pergunta ao servidor mesmo com a árvore já lida.
+  Future<List<ItemFp>> _filhos(String id, {bool agora = false}) async {
+    if (!agora) {
+      final lidos = _arvore?[id];
+      if (lidos != null) return lidos;
+    }
     final out = <ItemFp>[];
     int? pos = 0;
     while (pos != null) {
@@ -492,36 +660,101 @@ class ProvedorSobDemanda {
 
   NovoPlaceholder _np(ItemFp f) => NovoPlaceholder(f.nome, f.identidade, f.pasta, f.tamanho, f.criadoMs, f.modificadoMs);
 
+  static const _semArvore = {'raiz', 'comigo', 'drives'};
+
   /// Uma pasta da nuvem e tudo abaixo dela (a população é COMPLETA: o Explorer não pergunta).
   ///
   /// [recursivo] = false (a revisão): acerta só esta pasta e desce apenas pelas
   /// subpastas que ainda não estavam no disco (essas descem inteiras).
   Future<void> _popular(String id, String rel, {bool recursivo = true}) async {
+    // Um drive, o Meu Drive ou uma pasta inteira: a listagem vem de uma vez.
+    final minha = recursivo && _arvore == null && !_semArvore.contains(id);
+    try {
+      if (minha) _arvore = await _lerArvore(id);
+      await _popularPasta(id, rel, recursivo);
+    } catch (e) {
+      _interrompida(id, rel);
+      rethrow;
+    } finally {
+      if (minha) _arvore = null;
+    }
+  }
+
+  /// Caiu a rede com esta pasta já no disco e ainda não preenchida: ela é relistada no
+  /// próximo ciclo. ⚠️ Sem isso ficava vazia (ou pela metade) — as mudanças que vêm depois
+  /// só dizem que a PASTA mudou, e ela já estava no lugar. (Na volta completa não
+  /// precisa: a volta inteira se repete.)
+  void _interrompida(String id, String rel) {
+    if (_vistos != null) return;
+    _refazer[id] = rel;
+    _proximaRevisao = DateTime.now();
+    _porSalvar = true;
+  }
+
+  Future<void> _popularPasta(String id, String rel, bool recursivo) async {
     final filhos = await _filhos(id);
+    // Os avisos de "não foi possível pôr no computador" desta pasta valem até aqui: o
+    // que continuar falhando avisa de novo.
+    _problemas.removeWhere((k, _) => k.isNotEmpty && (k == rel || _paiDe(k) == rel) && !_recusados.containsKey(k));
+    // O que só mudou de nome ou de pasta vai para o lugar novo, sem baixar de novo. O que
+    // está aberto em outro programa fica onde está até a próxima vez — criar outro no
+    // lugar novo deixaria o mesmo arquivo em dois lugares.
+    final presos = <String>{};
+    for (final f in filhos) {
+      final velho = indice[f.id];
+      final fr = _junta(rel, f.nome);
+      if (velho == null || velho.isEmpty || velho == fr) continue;
+      var foi = false;
+      await _isolado(fr, () async {
+        await _mudarDeLugar(f.id, velho, fr);
+        foi = true;
+      }, id, rel);
+      if (!foi) {
+        presos.add(f.id);
+        _vistos?.add(f.id);
+      }
+    }
     final chaves = {for (final f in filhos) chaveNome(f.nome)};
     final novos = <NovoPlaceholder>[];
     final aEnviar = <String>[];
     final pastasNovas = <String>{};
     for (final f in filhos) {
+      if (presos.contains(f.id)) continue;
       final fr = _junta(rel, f.nome);
-      indice[f.id] = fr;
       await _isolado(fr, () async {
         final est = await nativo.estado(_abs(fr));
         if (est == null) {
+          final t = _trocas[fr];
+          if (t != null && idDaIdentidade(t.identidade) == f.id && DateTime.now().difference(t.quando) < const Duration(minutes: 1)) {
+            // Um programa está salvando AGORA: ocupar o nome faria o "Salvar" falhar.
+            _refazer[id] = rel;
+            return;
+          }
+          _trocas.remove(fr);   // o programa não pôs nada no lugar: o da nuvem volta
           novos.add(_np(f));
           if (f.pasta) pastasNovas.add(f.id);
         } else if (est.placeholder && idDaIdentidade(est.identidade) == f.id) {
           if (!f.pasta) await _conferirArquivo(fr, f, est);
+        } else if (!est.placeholder && idDaIdentidade(_trocas[fr]?.identidade) == f.id) {
+          aEnviar.add(fr);   // o arquivo que um programa acabou de salvar no lugar deste
+        } else if (est.pasta && f.pasta) {
+          // Pasta com o nome de uma pasta da nuvem (comum, ou de uma que foi recriada
+          // lá): viram a mesma, e o conteúdo se acerta abaixo.
+          await _ligar(fr, f.identidade);
+          pastasNovas.add(f.id);
         } else if (est.placeholder) {
           // Placeholder de OUTRO item com este nome (apagado e recriado na nuvem).
-          if (est.emDia && await _apagarLocal(fr)) {
+          if ((est.emDia || est.pasta) && await _apagarLocal(fr)) {
             novos.add(_np(f));
             if (f.pasta) pastasNovas.add(f.id);
+          } else {
+            // Foi editado aqui: sobe primeiro; o da nuvem entra na próxima vez.
+            aEnviar.add(fr);
+            _refazer[id] = rel;
           }
-        } else if (est.pasta && f.pasta) {
-          // Pasta comum com o nome de uma pasta da nuvem: viram a mesma (o conteúdo se acerta abaixo).
-          await nativo.converter(_abs(fr), f.identidade);
-          pastasNovas.add(f.id);
+        } else if (!est.pasta && !f.pasta && await _mesmoConteudo(fr, f)) {
+          // O mesmo arquivo dos dois lados: liga, sem copiar nem guardar duas vezes.
+          if (!await _ligar(fr, f.identidade)) throw const _EmUso();
         } else {
           // Arquivo deste computador com o nome de um item da nuvem: o local vira a cópia de conflito.
           final livre = _nomeLivre(rel, nomeConflito(f.nome, computador, DateTime.now()));
@@ -532,28 +765,30 @@ class ProvedorSobDemanda {
           _ev('conflito', _junta(rel, livre), 'a versão deste computador foi guardada com outro nome');
         }
       }, id, rel);
+      await _sobrou(f.id, fr);
+      _indexar(f.id, fr);   // depois: apagar o que ocupava o lugar tira do índice o que estiver neste caminho
     }
     if (novos.isNotEmpty) await _criar(rel, novos, id);
     // O que está no disco e a nuvem não tem.
-    final dir = Directory(_abs(rel));
-    var locais = const <FileSystemEntity>[];
-    if (dir.existsSync()) {
-      try {
-        locais = dir.listSync(followLinks: false);
-      } catch (e) {
-        _falhou(rel, e, id, rel);
-      }
+    var locais = const <String>[];
+    try {
+      locais = nomesDentro(_abs(rel));
+    } catch (e) {
+      _falhou(rel, e, id, rel);
     }
-    for (final e in locais) {
-      final nome = p.basename(e.path);
+    for (final nome in locais) {
       if (ignorados.nome(nome) || chaves.contains(chaveNome(nome))) continue;
       final er = _junta(rel, nome);
       await _isolado(er, () async {
-        final est = await nativo.estado(e.path);
+        final est = await nativo.estado(_abs(er));
         if (est == null) return;
         if (est.placeholder && (est.emDia || est.pasta)) {
           // Saiu da nuvem. Pasta: some o que está em dia; o que foi editado aqui fica.
-          if (await _apagarLocal(er)) _ev('removido', er);
+          if (await _apagarLocal(er)) {
+            _ev('removido', er);
+          } else {
+            _refazer[id] = rel;   // aberto em outro programa: confere de novo depois
+          }
         } else {
           aEnviar.add(er);
         }
@@ -564,14 +799,102 @@ class ProvedorSobDemanda {
     }
     // Cada subpasta à parte: um problema no Meu Drive não deixa "Compartilhados comigo"
     // e "Drives compartilhados" vazios. A que falhar inteira é relistada na revisão.
-    for (final f in filhos.where((f) => f.pasta)) {
-      if (!recursivo && !pastasNovas.contains(f.id)) continue;
+    final descer = [for (final f in filhos) if (f.pasta && (recursivo || pastasNovas.contains(f.id))) f];
+    for (var i = 0; i < descer.length; i++) {
+      final f = descer[i];
       final fr = indice[f.id];
       if (fr == null) continue;
-      // Não deu para criar a pasta: esta (a de cima) já está marcada para a revisão,
-      // que a cria e a preenche — descer agora só produziria falhas repetidas.
-      if (FileSystemEntity.typeSync(_abs(fr), followLinks: false) != FileSystemEntityType.directory) continue;
-      await _isolado(fr, () => _popular(f.id, fr), f.id, fr);
+      // Não deu para criar a pasta: a de cima é relistada na revisão, que a cria e a
+      // preenche — descer agora só produziria falhas repetidas. ⚠️ Pergunta-se ao
+      // NATIVO: para o Dart, no Windows, a pasta da nuvem é um link (ver disco.dart).
+      if ((await nativo.estado(_abs(fr)))?.pasta != true) {
+        _refazer.putIfAbsent(id, () => rel);
+        continue;
+      }
+      try {
+        await _isolado(fr, () => _popular(f.id, fr), f.id, fr);
+      } catch (_) {
+        for (final g in descer.skip(i + 1)) {
+          final gr = indice[g.id];
+          if (gr != null) _interrompida(g.id, gr);
+        }
+        rethrow;
+      }
+    }
+  }
+
+  /// O item já está no disco em [velho] (foi renomeado ou movido na nuvem): leva para
+  /// [novo]. false = não estava lá, ou o lugar novo está ocupado por outra coisa.
+  Future<bool> _mudarDeLugar(String id, String velho, String novo) async {
+    final v = await nativo.estado(_abs(velho));
+    if (v == null || !v.placeholder || idDaIdentidade(v.identidade) != id) return false;
+    final n = await nativo.estado(_abs(novo));
+    if (n != null) {
+      if (!n.placeholder || idDaIdentidade(n.identidade) != id) return false;
+      // Mudou só maiúscula/minúscula: para o Windows é o mesmo caminho.
+      if (velho.toLowerCase() != novo.toLowerCase()) {
+        if (!await _apagarLocal(velho)) await _sobrou(id, novo);   // já está no lugar novo: o antigo sobrou
+        if (v.pasta) _relistarJa(id, novo);   // a que fica é uma sobra de antes: pode não ter tudo
+        return true;
+      }
+    }
+    try {
+      await nativo.mover(_abs(velho), _abs(novo));
+    } catch (_) {
+      // Aberto em outro programa. A pasta de ANTES também é relistada depois: se a de
+      // destino for apagada nesse meio-tempo, é só nela que se descobre que ele saiu.
+      final antes = _idDoCaminho(_paiDe(velho));
+      if (antes != null) _refazer[antes] = _paiDe(velho);
+      rethrow;
+    }
+    if (v.emDia) await nativo.marcarEmDia(_abs(novo));   // mudar de nome tira a marca
+    _moverIndice(velho, novo);
+    return true;
+  }
+
+  /// O arquivo comum em [rel] tem o mesmo conteúdo do item da nuvem?
+  Future<bool> _mesmoConteudo(String rel, ItemFp f) async {
+    if (f.impressao == null) return false;
+    try {
+      final a = File(_abs(rel));
+      if (a.lengthSync() != f.tamanho) return false;
+      return (await Impressao.deArquivo(a))?.hex == f.impressao;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Liga o que está em [rel] ao item da nuvem, em dia. false = o Windows não deixou
+  /// agora: a conferência do disco tenta de novo ([_aLigar]).
+  Future<bool> _ligar(String rel, String identidade, {int? tamanho, bool desidratar = false}) async {
+    final est = await nativo.estado(_abs(rel));
+    if (est == null) return false;
+    final ok = est.placeholder
+        ? await nativo.atualizar(_abs(rel), identidade, tamanho: est.pasta ? null : tamanho, desidratar: desidratar)
+        : await nativo.converter(_abs(rel), identidade, desidratar: desidratar);
+    if (ok) {
+      _aLigar.remove(rel);
+      _problemas.remove(rel);
+    } else {
+      _aLigar[rel] = (identidade: identidade, assinatura: _assinatura(rel));
+      _porSalvar = true;
+    }
+    return ok;
+  }
+
+  /// Muda o nome no disco. false = está aberto em outro programa, ou já existe alguma
+  /// coisa com o nome novo (fica como está).
+  ///
+  /// ⚠️⚠️ NUNCA por cima: renomear no Windows (e no Mac) SUBSTITUI o que estiver no
+  /// destino, sem avisar. O nome vem do servidor, que não sabe o que há neste disco —
+  /// um arquivo editado aqui e ainda não enviado sumiria.
+  Future<bool> _mover(String de, String para) async {
+    if (de.toLowerCase() != para.toLowerCase() && await nativo.estado(_abs(para)) != null) return false;
+    try {
+      await nativo.mover(_abs(de), _abs(para));
+      return true;
+    } on FileSystemException {
+      return false;
     }
   }
 
@@ -590,10 +913,15 @@ class ProvedorSobDemanda {
       if (!est.emDia) await _enviarLocal(rel);   // editado aqui com o app fechado
       return;
     }
+    // A listagem é de antes de este computador enviar uma versão: a daqui é a mais nova.
+    if (v != null && v > f.versao && est.emDia) return;
     if (est.emDia) {
       // Versão nova na nuvem: o conteúdo antigo sai do disco (desce de novo quando abrirem).
-      await nativo.atualizar(_abs(rel), f.identidade,
-          tamanho: f.tamanho, criadoMs: f.criadoMs, modificadoMs: f.modificadoMs, desidratar: true);
+      // ⚠️ O Windows recusa com o arquivo aberto e isso volta como `false`, não como erro.
+      if (!await nativo.atualizar(_abs(rel), f.identidade,
+          tamanho: f.tamanho, criadoMs: f.criadoMs, modificadoMs: f.modificadoMs, desidratar: true)) {
+        throw const _EmUso();
+      }
     } else {
       // Os dois lados mudaram: a versão daqui sobe com a base antiga e o servidor
       // guarda como cópia de conflito.
@@ -609,76 +937,160 @@ class ProvedorSobDemanda {
         await _completo();
         return;
       }
-      var pendentes = ((m['itens'] as List?) ?? const []).map((j) => ItemFp.deJson(j as Map)).toList();
-      // Pais primeiro: o que não acha o pai tenta de novo na volta seguinte.
-      for (var volta = 0; volta < 6 && pendentes.isNotEmpty; volta++) {
-        final prox = <ItemFp>[];
-        for (final it in pendentes) {
-          try {
-            if (!await _aplicar(it)) prox.add(it);
-          } catch (e) {
-            // Um item que não dá para aplicar não trava a fila: a âncora anda e a
-            // pasta dele é relistada na revisão (pai fora do índice: volta completa).
-            if (_interrompe(e)) rethrow;
-            final paiRel = it.pai == null ? null : (it.pai == 'raiz' ? '' : indice[it.pai]);
-            if (paiRel == null) _revisaoCompleta = true;
-            _falhou(indice[it.id] ?? it.nome, e, paiRel == null ? 'raiz' : it.pai, paiRel ?? '');
-          }
-        }
-        if (prox.length == pendentes.length) break;
-        pendentes = prox;
-      }
-      if (pendentes.isNotEmpty) _completoPendente = true;
-      for (final id in ((m['removidos'] as List?) ?? const []).map((e) => '$e')) {
+      final itens = ((m['itens'] as List?) ?? const []).map((j) => ItemFp.deJson(j as Map)).toList();
+      final removidos = ((m['removidos'] as List?) ?? const []).map((e) => '$e').toList();
+      var pendentes = await _aplicarTodos(itens);
+      for (final id in removidos) {
         final rel = indice[id];
         if (rel == null || rel.isEmpty) continue;
         await _isolado(rel, () async {
-          if (await _apagarLocal(rel)) _ev('removido', rel);
+          // O nome pode já ser de outro item (o arquivo foi recriado na nuvem).
+          final est = await nativo.estado(_abs(rel));
+          if (est != null && est.placeholder && idDaIdentidade(est.identidade) != id) return;
+          if (await _apagarLocal(rel)) {
+            if (est != null) _ev('removido', rel);
+          } else {
+            // Aberto em outro programa, ou editado aqui: a pasta é conferida de novo depois.
+            final pai = _paiDe(rel), idPai = await _idDaPasta(pai);
+            if (idPai != null) _refazer[idPai] = pai;
+          }
+          _tirarDoIndice(rel);
         });
-        _tirarDoIndice(rel);
         indice.remove(id);
       }
-      ancora = m['ancora'] as String? ?? ancora;
+      // O que esperava alguém sair do lugar.
+      if (pendentes.isNotEmpty) pendentes = await _aplicarTodos(pendentes);
+      await _relistarPastasDe(pendentes);
+      final nova = m['ancora'] as String? ?? ancora;
+      final mudou = nova != ancora || itens.isNotEmpty || removidos.isNotEmpty || _porSalvar;
+      ancora = nova;
       mais = m['mais'] == true;
-      _salvar();
+      if (mudou) _salvar();   // sem novidade não regrava o arquivo (o índice inteiro) a cada ciclo
     }
-    if (_completoPendente) {
-      await _completo();
-    } else if (_proximaRevisao == null && (_refazer.isNotEmpty || _revisaoCompleta)) {
+    if (_proximaRevisao == null && (_refazer.isNotEmpty || _revisaoCompleta)) {
       _agendarRevisao();
       _salvar();
     }
   }
 
-  /// false = o pai ainda não está no disco (tenta depois).
+  /// Aplica os itens que mudaram. Devolve os que não deram AGORA: a pasta de cima não
+  /// existe mais (ou não é visível), ou o lugar está ocupado por outra coisa.
+  ///
+  /// ⚠️ Pasta desconhecida NÃO é motivo de volta completa: pergunta-se ao servidor só
+  /// pelas pastas de cima que faltam ([_acharPasta]). Até a 1.3.2 uma mudança numa pasta
+  /// fora do índice fazia o computador percorrer tudo — a cada mudança de um drive.
+  Future<List<ItemFp>> _aplicarTodos(List<ItemFp> itens) async {
+    var pendentes = itens;
+    final semVer = <String>{};
+    for (var volta = 0; volta < 8 && pendentes.isNotEmpty; volta++) {
+      final prox = <ItemFp>[];
+      for (final it in pendentes) {
+        try {
+          if (!await _aplicar(it)) prox.add(it);
+        } catch (e) {
+          // Um item que não dá para aplicar não trava a fila: a âncora anda e a
+          // pasta dele é relistada na revisão (pai fora do índice: volta completa).
+          if (_interrompe(e)) rethrow;
+          final paiRel = it.pai == null ? null : (it.pai == 'raiz' ? '' : indice[it.pai]);
+          if (paiRel == null) _revisaoCompleta = true;
+          _falhou(paiRel == null ? it.nome : _junta(paiRel, it.nome), e, paiRel == null ? 'raiz' : it.pai, paiRel ?? '');
+        }
+      }
+      if (prox.length == pendentes.length) {
+        var achou = false;
+        final faltam = {
+          for (final it in prox)
+            if (it.pai != null && !indice.containsKey(it.pai) && !semVer.contains(it.pai)) it.pai!,
+        };
+        for (final pai in faltam) {
+          if (await _acharPasta(pai)) {
+            achou = true;
+          } else {
+            semVer.add(pai);
+          }
+        }
+        if (!achou) return prox;
+      }
+      pendentes = prox;
+    }
+    return pendentes;
+  }
+
+  /// Põe no índice (e no disco) a pasta [id] e as de cima dela que ainda não estão lá.
+  /// false = ela não existe mais ou esta pessoa não a vê.
+  Future<bool> _acharPasta(String id) async {
+    final falta = <ItemFp>[];
+    var atual = id;
+    while (atual != 'raiz' && !indice.containsKey(atual)) {
+      if (falta.length >= 64) return false;
+      final ItemFp it;
+      try {
+        it = ItemFp.deJson(await api.fpItem(atual));
+      } on ApiErro catch (e) {
+        if (_interrompe(e)) rethrow;
+        return false;
+      }
+      if (it.pai == null || !it.pasta) return false;
+      falta.add(it);
+      atual = it.pai!;
+    }
+    for (final it in falta.reversed) {
+      var ok = false;
+      await _isolado(it.nome, () async => ok = await _aplicar(it), it.pai, it.pai == 'raiz' ? '' : indice[it.pai]);
+      if (!ok) {
+        await _relistarPastasDe([it]);
+        if (!indice.containsKey(it.id)) return false;
+      }
+    }
+    return true;
+  }
+
+  /// O lugar destes itens está ocupado por outra coisa aqui: relista só as pastas deles
+  /// (a de agora e a de antes), que é onde a diferença se resolve.
+  Future<void> _relistarPastasDe(List<ItemFp> itens) async {
+    final pastas = <String>{};
+    for (final it in itens) {
+      // A pasta nova pode não existir mais (nada a pôr no disco), mas da antiga ele saiu.
+      if (it.pai != null && indice[it.pai] != null) pastas.add(it.pai!);
+      final velho = indice[it.id];
+      final idVelho = velho == null || velho.isEmpty ? null : _idDoCaminho(_paiDe(velho));
+      if (idVelho != null) pastas.add(idVelho);
+    }
+    for (final id in pastas) {
+      // ⚠️ O caminho é o de AGORA: acertar uma pasta pode ter mudado a outra de lugar, e
+      // relistar pelo caminho antigo poria os arquivos dela dentro de outra.
+      final rel = indice[id];
+      if (rel == null) continue;
+      await _isolado(rel, () => _popular(id, rel, recursivo: false), id, rel);
+    }
+  }
+
+  /// false = a pasta de cima não está no índice, ou o lugar está ocupado por outra coisa.
   Future<bool> _aplicar(ItemFp it) async {
     if (it.id == 'raiz') return true;
     final paiRel = it.pai == null ? null : (it.pai == 'raiz' ? '' : indice[it.pai]);
     if (paiRel == null) return false;
     final novoRel = _junta(paiRel, it.nome);
     final velho = indice[it.id];
-    if (velho != null && velho != novoRel && await nativo.estado(_abs(velho)) != null) {
-      if (await nativo.estado(_abs(novoRel)) == null) {
-        await nativo.mover(_abs(velho), _abs(novoRel));
-        _moverIndice(velho, novoRel);
-      } else {
-        _completoPendente = true;   // o lugar está ocupado aqui: a volta completa resolve
-        return true;
-      }
-    }
-    indice[it.id] = novoRel;
+    if (velho != null && velho.isNotEmpty && velho != novoRel) await _mudarDeLugar(it.id, velho, novoRel);
     final est = await nativo.estado(_abs(novoRel));
     if (est == null) {
+      final t = _trocas[novoRel];
+      if (t != null && idDaIdentidade(t.identidade) == it.id && DateTime.now().difference(t.quando) < const Duration(minutes: 1)) {
+        return true;   // um programa está salvando agora neste nome
+      }
       await nativo.criarPlaceholders(_abs(paiRel), [_np(it)]);
+      if (await nativo.estado(_abs(novoRel)) == null) throw const FileSystemException('o Windows não criou o item');
+      _indexar(it.id, novoRel);
       if (it.pasta) await _popular(it.id, novoRel);   // pasta nova (ou recém-compartilhada): o conteúdo também
       return true;
     }
     if (est.placeholder && idDaIdentidade(est.identidade) == it.id) {
+      _indexar(it.id, novoRel);
       if (!it.pasta) await _conferirArquivo(novoRel, it, est);
       return true;
     }
-    _completoPendente = true;
-    return true;
+    return false;
   }
 
   /// Apaga do disco o que está em dia com a nuvem. O que foi editado aqui (ou
@@ -689,8 +1101,8 @@ class ProvedorSobDemanda {
     if (est == null) return true;
     if (est.pasta) {
       var tudo = true;
-      for (final e in Directory(abs).listSync(followLinks: false)) {
-        tudo = await _apagarLocal(_junta(rel, p.basename(e.path))) && tudo;
+      for (final nome in nomesDentro(abs)) {
+        tudo = await _apagarLocal(_junta(rel, nome)) && tudo;
       }
       if (tudo) {
         try {
@@ -724,7 +1136,7 @@ class ProvedorSobDemanda {
       final rel = relDe(c);
       if (rel == null || rel.isEmpty || ignorados.caminho(rel)) continue;
       _sujos.add(rel);
-      _recusados.remove(rel);
+      if (_recusados.remove(rel) != null) _problemas.remove(rel);
     }
     _agendar();
   }
@@ -751,6 +1163,7 @@ class ProvedorSobDemanda {
       final r = await _enviarLocal(rel);
       if (r != null) feitos.add(r);
     }
+    if (_porSalvar) _salvar();
   }
 
   /// Confere o DISCO inteiro: o que não é placeholder em dia vai para a fila de
@@ -762,6 +1175,12 @@ class ProvedorSobDemanda {
   /// observador que cai não avisa ninguém. Roda a cada ciclo do app.
   /// Devolve quantos itens estavam pendentes (0 = tudo em dia).
   Future<int> conferirDisco() => _serial(() async {
+        // O que foi recusado e já mudou (ou saiu daqui) deixa de ser problema.
+        _recusados.removeWhere((rel, como) {
+          if (como.isNotEmpty && _assinatura(rel) == como) return false;
+          _problemas.remove(rel);
+          return true;
+        });
         final lista = await nativo.varrer(raiz);
         var pendentes = 0;
         var pastasFora = false;
@@ -772,15 +1191,24 @@ class ProvedorSobDemanda {
             pastasFora = true;
             continue;
           }
-          if (_recusados[rel] == _assinatura(rel)) continue;
-          _recusados.remove(rel);
-          pendentes++;
+          // ⚠️ Vale para o que está DENTRO de uma pasta recusada: cada arquivo dela
+          // faria a pasta ser tentada de novo, a cada ciclo (medido: duas pastas
+          // assim eram milhares de pedidos por dia).
+          if (_recusadoOuDentro(rel)) continue;
+          if (!_aLigar.containsKey(rel)) pendentes++;
           _sujos.add(rel);
         }
         if (_sujos.isNotEmpty) await _processar();
         if (pendentes > 0 || pastasFora) await _marcarPastasEmDia();
         return pendentes;
       });
+
+  bool _recusadoOuDentro(String rel) {
+    for (var r = rel; r.isNotEmpty; r = _paiDe(r)) {
+      if (_recusados.containsKey(r)) return true;
+    }
+    return false;
+  }
 
   /// As pastas da nuvem fora de "em dia" sem nada pendente abaixo delas voltam a
   /// "em dia" (e a raiz, quando não sobra nada). Sem isso o Explorer mostraria o
@@ -829,7 +1257,7 @@ class ProvedorSobDemanda {
     while (pai.isNotEmpty) {
       final ep = await nativo.estado(_abs(pai));
       if (ep == null) return null;
-      if (ep.placeholder) break;
+      if (ep.placeholder || _aLigar.containsKey(pai)) break;
       alvo = pai;
       est = ep;
       pai = _paiDe(pai);
@@ -853,33 +1281,123 @@ class ProvedorSobDemanda {
   }
 
   Future<void> _criarPastaNaNuvem(String rel) async {
+    // Já está na nuvem; só falta o Windows deixar ligar.
+    final ja = _aLigar[rel];
+    if (ja != null) {
+      await _ligar(rel, ja.identidade);
+      return;
+    }
     final idPai = await _idDaPasta(_paiDe(rel));
     final destino = idPai == null ? null : await _destino(idPai);
     if (destino == null) {
       _problema(rel, 'Aqui só dá para guardar dentro de Meu Drive, de um drive ou de uma pasta.');
       return;
     }
-    final r = await api.criarPasta(
-        espacoId: (destino['espaco_id'] as num?)?.toInt(), pastaId: (destino['pasta_id'] as num?)?.toInt(), nome: _nomeDe(rel));
+    final Map<String, dynamic> r;
+    try {
+      r = await api.criarPasta(
+          espacoId: (destino['espaco_id'] as num?)?.toInt(), pastaId: (destino['pasta_id'] as num?)?.toInt(), nome: _nomeDe(rel));
+    } on ApiErro catch (e) {
+      if (e.status != 409 && e.status != 404) rethrow;
+      if (await _recriarPasta(_paiDe(rel))) return _criarPastaNaNuvem(rel);
+      if (e.status == 404) rethrow;
+      // Já existe uma pasta com este nome na nuvem: as duas viram a mesma. (Recusar
+      // deixava a pasta — e tudo dentro dela — sem subir para sempre.)
+      final chave = chaveNome(_nomeDe(rel));
+      final igual = (await _filhos(idPai!, agora: true)).where((f) => f.pasta && chaveNome(f.nome) == chave).firstOrNull;
+      if (igual == null) rethrow;   // é um ARQUIVO com este nome
+      await _juntarPasta(rel, igual);
+      return;
+    }
     final pasta = (r['pasta'] as Map).cast<String, dynamic>();
     final id = 'i${pasta['id']}';
-    var fim = rel;
-    final nome = '${pasta['nome']}';
-    if (nome != _nomeDe(rel)) {
-      fim = _junta(_paiDe(rel), nome);
-      await nativo.mover(_abs(rel), _abs(fim));
-    }
-    await nativo.converter(_abs(fim), id);
-    indice[id] = fim;
+    final fim = await _nomeDaNuvem(rel, '${pasta['nome']}', idPai!);
+    final eraDaNuvem = (await nativo.estado(_abs(fim)))?.placeholder == true;
+    await _ligar(fim, id);
+    _indexar(id, fim);
     // E tudo o que já está dentro dela.
-    for (final e in Directory(_abs(fim)).listSync(followLinks: false)) {
-      final nomeE = p.basename(e.path);
-      if (ignorados.nome(nomeE)) continue;
-      await _enviarLocal(_junta(fim, nomeE));
+    for (final nome in nomesDentro(_abs(fim))) {
+      if (ignorados.nome(nome)) continue;
+      await _enviarLocal(_junta(fim, nome));
     }
+    // Recriada: o que era da pasta antiga e está em dia sai (foi para a lixeira com ela).
+    if (eraDaNuvem) _relistarJa(id, fim);
+  }
+
+  /// A pasta [rel] foi para a lixeira na nuvem com algo daqui ainda por subir: o que foi
+  /// editado vence a exclusão, e ela volta. false = não é esse o caso.
+  Future<bool> _recriarPasta(String rel) async {
+    if (rel.isEmpty) return false;
+    final id = await _idDaPasta(rel);
+    if (id == null || numeroDoItem(id) == null) return false;   // Meu Drive e drives não se recriam
+    try {
+      await api.fpItem(id);
+      return false;
+    } on ApiErro catch (e) {
+      if (e.status != 404) rethrow;
+    }
+    _aLigar.remove(rel);
+    await _criarPastaNaNuvem(rel);
+    return await _idDaPasta(rel) != id;
+  }
+
+  /// Uma pasta deste computador com o nome de uma que já está na nuvem.
+  Future<void> _juntarPasta(String rel, ItemFp f) async {
+    var fim = rel;
+    if (f.nome != _nomeDe(rel)) {
+      final novo = _junta(_paiDe(rel), f.nome);
+      if (await _mover(rel, novo)) fim = novo;
+    }
+    await _sobrou(f.id, fim);
+    await _ligar(fim, f.id);
+    _indexar(f.id, fim);
+    await _popular(f.id, fim);
+  }
+
+  /// O item [id] da nuvem passa a ser o de [novo] sem ter sido MOVIDO para lá (o lugar
+  /// estava ocupado). Se o do lugar antigo ainda está no disco, relistar a pasta dele o
+  /// tira — senão o mesmo item ficaria em dois lugares.
+  Future<void> _sobrou(String id, String novo) async {
+    final velho = indice[id];
+    if (velho == null || velho.isEmpty || velho.toLowerCase() == novo.toLowerCase()) return;
+    final est = await nativo.estado(_abs(velho));
+    if (est == null || !est.placeholder || idDaIdentidade(est.identidade) != id) return;
+    final pai = _paiDe(velho), idPai = _idDoCaminho(pai);
+    if (idPai != null) _relistarJa(idPai, pai);
+  }
+
+  /// O servidor guardou com outro nome: muda aqui também. Aberto em outro programa,
+  /// fica com o nome daqui até a pasta ser relistada.
+  Future<String> _nomeDaNuvem(String rel, String nome, String idPai) async {
+    if (nome == _nomeDe(rel)) return rel;
+    final novo = _junta(_paiDe(rel), nome);
+    final mudou = await _mover(rel, novo);
+    _relistarJa(idPai, _paiDe(rel));
+    return mudou ? novo : rel;
   }
 
   Future<void> _enviarArquivo(String rel, EstadoLocal est) async {
+    // Só na nuvem, fora de "em dia" (mudou de nome, de atributo…): não há conteúdo
+    // para enviar, e ler pediria o download a este mesmo aplicativo.
+    if (est.placeholder && !est.hidratado) {
+      await nativo.marcarEmDia(_abs(rel));
+      return;
+    }
+    var identidade = est.placeholder ? est.identidade : _trocas[rel]?.identidade;
+    final ja = _aLigar[rel];
+    if (ja != null) {
+      if (ja.assinatura.isNotEmpty && ja.assinatura == _assinatura(rel)) {
+        // Já subiu: só falta ligar. Ligou, a pasta é relistada — o nome daqui pode ser de
+        // outro item da nuvem (o deste ficou como cópia de conflito).
+        if (await _ligar(rel, ja.identidade, desidratar: liberarAposEnviar)) {
+          final idPai = await _idDaPasta(_paiDe(rel));
+          if (idPai != null) _relistarJa(idPai, _paiDe(rel));
+        }
+        return;
+      }
+      identidade = ja.identidade;   // mudou de novo depois de subir: é versão nova DAQUELE item
+      _aLigar.remove(rel);
+    }
     final f = File(_abs(rel));
     final st1 = f.statSync();
     if (DateTime.now().difference(st1.modified) < esperaGravacao) {
@@ -893,41 +1411,46 @@ class ProvedorSobDemanda {
       _sujos.add(rel);
       return;
     }
-    final id = est.placeholder ? idDaIdentidade(est.identidade) : '';
-    final n = numeroDoItem(id);
-    final base = versaoDaIdentidade(est.identidade);
+    final n = numeroDoItem(idDaIdentidade(identidade));
+    final base = versaoDaIdentidade(identidade);
     if (n != null && base != null) {
       await _enviarVersao(rel, f, imp, st2, n, base);
     } else {
-      await _enviarNovo(rel, f, imp, st2, est.placeholder);
+      await _enviarNovo(rel, f, imp, st2);
     }
   }
 
-  Future<void> _enviarNovo(String rel, File f, Impressao imp, FileStat st, bool jaPlaceholder) async {
+  Future<void> _enviarNovo(String rel, File f, Impressao imp, FileStat st) async {
     final idPai = await _idDaPasta(_paiDe(rel));
     final destino = idPai == null ? null : await _destino(idPai);
     if (destino == null) {
       _problema(rel, 'Aqui só dá para guardar dentro de Meu Drive, de um drive ou de uma pasta.');
       return;
     }
-    final r = await enviarConteudo(api, f, imp, st, {'nome': _nomeDe(rel), ...destino});
+    final EnvioConcluido? r;
+    try {
+      r = await enviarConteudo(api, f, imp, st, {'nome': _nomeDe(rel), ...destino});
+    } on ApiErro catch (e) {
+      // A pasta de cima sumiu da nuvem: ela volta, e leva este arquivo junto.
+      if ((e.status == 404 || e.status == 409) && await _recriarPasta(_paiDe(rel))) return;
+      rethrow;
+    }
     if (r == null) {
       _sujos.add(rel);
       return;
     }
+    _trocas.remove(rel);
     final item = ItemFp('i${r.item['id']}', null, '${r.item['nome']}', false, versao: (r.item['versao'] as num?)?.toInt() ?? 1);
-    var fim = rel;
-    if (item.nome != _nomeDe(rel)) {
-      fim = _junta(_paiDe(rel), item.nome);
-      await nativo.mover(_abs(rel), _abs(fim));
-    }
-    if (jaPlaceholder) {
-      await nativo.atualizar(_abs(fim), item.identidade, tamanho: imp.tamanho, desidratar: liberarAposEnviar);
+    final fim = await _nomeDaNuvem(rel, item.nome, idPai!);
+    // ⚠️ Liga MESMO sem ter conseguido mudar o nome: sem isso o arquivo voltava à fila
+    // e cada ciclo criava outra cópia "(conflito de …)" na nuvem.
+    await _ligar(fim, item.identidade, tamanho: imp.tamanho, desidratar: liberarAposEnviar);
+    _indexar(item.id, fim);
+    if (r.conflito) {
+      _ev('conflito', fim, 'já havia outro arquivo com este nome na nuvem; o daqui foi guardado como ${item.nome}');
     } else {
-      await nativo.converter(_abs(fim), item.identidade, desidratar: liberarAposEnviar);
+      _ev('enviado', fim);
     }
-    indice[item.id] = fim;
-    _ev('enviado', fim);
   }
 
   Future<void> _enviarVersao(String rel, File f, Impressao imp, FileStat st, int n, int base) async {
@@ -937,40 +1460,86 @@ class ProvedorSobDemanda {
     } on ApiErro catch (e) {
       if (e.status != 404) rethrow;
       // Apagado na nuvem enquanto era editado aqui: sobe como arquivo novo.
-      await _enviarNovo(rel, f, imp, st, true);
+      await _enviarNovo(rel, f, imp, st);
       return;
     }
     if (r == null) {
       _sujos.add(rel);
       return;
     }
+    _trocas.remove(rel);
     final v = (r.item['versao'] as num?)?.toInt() ?? base + 1;
     if (!r.conflito) {
-      await nativo.atualizar(_abs(rel), 'i$n:$v', tamanho: imp.tamanho, desidratar: liberarAposEnviar);
+      await _ligar(rel, 'i$n:$v', tamanho: imp.tamanho, desidratar: liberarAposEnviar);
+      final antes = indice['i$n'];
+      _indexar('i$n', rel);
       _ev('enviado', rel);
+      // Enquanto era editado aqui, ele mudou de nome ou de pasta na nuvem.
+      if (antes != null && antes != rel) await _acertarLugar(n, rel);
       return;
     }
     // A nuvem mudou antes: o que subiu virou a CÓPIA DE CONFLITO. O arquivo daqui
     // passa a ser a cópia, e o original volta como placeholder (só nuvem).
     final copia = 'i${r.item['id']}';
     final copiaRel = _junta(_paiDe(rel), '${r.item['nome']}');
-    await nativo.mover(_abs(rel), _abs(copiaRel));
-    await nativo.atualizar(_abs(copiaRel), '$copia:$v', tamanho: imp.tamanho, desidratar: liberarAposEnviar);
-    indice[copia] = copiaRel;
-    final original = ItemFp.deJson(await api.fpItem('i$n'));
-    await nativo.criarPlaceholders(_abs(_paiDe(rel)), [_np(original)]);
-    indice[original.id] = _junta(_paiDe(rel), original.nome);
+    final mudou = await _mover(rel, copiaRel);
+    final fim = mudou ? copiaRel : rel;
+    await _ligar(fim, '$copia:$v', tamanho: imp.tamanho, desidratar: liberarAposEnviar);
+    _indexar(copia, fim);
+    if (mudou) {
+      await _acertarLugar(n, rel);
+    } else {
+      final idPai = await _idDaPasta(_paiDe(rel));
+      if (idPai != null) _relistarJa(idPai, _paiDe(rel));   // aberto em outro programa: os nomes se acertam quando fechar
+    }
     _ev('conflito', copiaRel, 'a nuvem tinha uma versão mais nova; a sua foi guardada com este nome');
+  }
+
+  /// Põe o item [n] onde ele está AGORA na nuvem (pode ter mudado de pasta ou de nome).
+  /// Não deu (sem rede, lugar ocupado, aberto): a pasta de [rel] é relistada em seguida.
+  Future<void> _acertarLugar(int n, String rel) async {
+    try {
+      if (await _aplicar(ItemFp.deJson(await api.fpItem('i$n')))) return;
+    } on ApiErro catch (e) {
+      if (e.status == 404) return;   // apagado na nuvem: a remoção chega pelas mudanças
+    } catch (_) {}
+    final idPai = await _idDaPasta(_paiDe(rel));
+    if (idPai != null) _relistarJa(idPai, _paiDe(rel));
   }
 
   // ===================================================================
   // O Windows pergunta (o usuário apagou / renomeou um placeholder)
   // ===================================================================
 
+  /// Nome que um programa usa enquanto salva: "1A2B3C4D.tmp", "~WRL0001.tmp", "1A2B3C4D".
+  bool _temporario(String nome) => ignorados.nome(nome) || _hexa.hasMatch(nome);
+  static final RegExp _hexa = RegExp(r'^(?=.*[A-F])[0-9A-F]{8}$');
+
+  /// O caminho original de quem está, agora, com o nome temporário [rel].
+  String? _originalDe(String? rel) {
+    if (rel == null) return null;
+    for (final e in _trocas.entries) {
+      if (e.value.temporario == rel) return e.key;
+    }
+    return null;
+  }
+
   /// true = pode apagar (foi para a lixeira do NN Cloud).
   Future<bool> aoApagar(String identidade, String caminho) async {
     final n = numeroDoItem(idDaIdentidade(identidade));
     if (n == null) return false;   // pastas fixas e drives não se apagam
+    // Um programa terminou de salvar e joga fora a versão anterior: para a nuvem, o
+    // arquivo continua lá (o novo sobe como versão dele; se nada vier, ele volta).
+    if (_originalDe(relDe(caminho)) != null) return true;
+    if (_temporario(p.basename(caminho))) {
+      // Sobra de um "Salvar" interrompido: na nuvem este item tem outro nome, e é o
+      // arquivo de verdade. Apagar a sobra não pode levá-lo para a lixeira.
+      try {
+        if ((await api.fpItem('i$n'))['nome'] != p.basename(caminho)) return true;
+      } on ApiErro catch (e) {
+        if (e.status != 404) return false;
+      }
+    }
     try {
       // A recusa vem ITEM A ITEM (`ok: false`) numa resposta 200 — não só como erro HTTP.
       final r = await api.lixeira([n], confirmado: true);
@@ -984,9 +1553,12 @@ class ProvedorSobDemanda {
         return false;
       }
     }
-    indice.remove('i$n');
+    // Só o que estava NESTE caminho: se o item também está em outro lugar (mudou de pasta
+    // na nuvem agora há pouco), é a remoção que vem de lá que tira o outro.
     final rel = relDe(caminho);
     if (rel != null) _tirarDoIndice(rel);
+    _porSalvar = true;
+    _salvarLogo();
     _ev('removido', rel ?? caminho);
     return true;
   }
@@ -998,21 +1570,41 @@ class ProvedorSobDemanda {
     final relDeC = relDe(de);
     final n = numeroDoItem(idDaIdentidade(identidade));
     if (n == null || relDeC == null || relPara.isEmpty) return false;
+    // Para a nuvem, quem está com nome temporário continua com o nome de antes.
+    final original = _originalDe(relDeC);
+    if (original != null) {
+      _trocas.remove(original);
+      if (original == relPara) return true;   // o programa desistiu: tudo como estava
+    }
+    final atual = original ?? relDeC;
+    if (versaoDaIdentidade(identidade) != null && _temporario(_nomeDe(relPara)) && !_temporario(_nomeDe(atual))) {
+      _trocas[atual] = (identidade: identidade, temporario: relPara, quando: DateTime.now());
+      // Se nada aparecer no lugar dele, relistar a pasta devolve o arquivo da nuvem.
+      final idPai = await _idDaPasta(_paiDe(atual));
+      if (idPai != null) {
+        _refazer[idPai] = _paiDe(atual);
+        _proximaRevisao ??= DateTime.now().add(intervaloRevolta);
+      }
+      _porSalvar = true;
+      _salvarLogo();
+      return true;
+    }
     try {
-      final paiNovo = _paiDe(relPara), paiVelho = _paiDe(relDeC);
+      final paiNovo = _paiDe(relPara), paiVelho = _paiDe(atual);
       if (paiNovo != paiVelho) {
         final idPai = await _idDaPasta(paiNovo);
         final destino = idPai == null ? null : await _destino(idPai);
         if (destino == null) return false;
         await api.mover(n, espacoId: (destino['espaco_id'] as num?)?.toInt(), pastaId: (destino['pasta_id'] as num?)?.toInt());
       }
-      if (_nomeDe(relPara) != _nomeDe(relDeC)) await api.renomear(n, _nomeDe(relPara));
+      if (_nomeDe(relPara) != _nomeDe(atual)) await api.renomear(n, _nomeDe(relPara));
     } on ApiErro catch (e) {
       _ev('problema', relDeC, e.status == 403 ? 'Sem permissão para mover ou renomear.' : e.mensagem);
       return false;
     }
-    _moverIndice(relDeC, relPara);
-    indice['i$n'] = relPara;
+    _moverIndice(atual, relPara);
+    _indexar('i$n', relPara);
+    _salvarLogo();
     return true;
   }
 
@@ -1032,5 +1624,13 @@ class ProvedorSobDemanda {
   void encerrar() {
     _timerSujos?.cancel();
     _timerSujos = null;
+    if (_porSalvar) _salvar();
   }
+}
+
+/// O arquivo está aberto em outro programa e o Windows não deixou mexer nele.
+class _EmUso implements Exception {
+  const _EmUso();
+  @override
+  String toString() => 'o arquivo está aberto em outro programa; entra quando ele for fechado';
 }

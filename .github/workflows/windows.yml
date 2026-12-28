@@ -44,7 +44,16 @@ jobs:
           flutter pub get
           cd motor
           dart pub get
-          dart test
+          dart test --exclude-tags links
+
+      # As mesmas regras com links de verdade do Windows, que é como o Dart enxerga os
+      # arquivos da nuvem ali. Não segura o instalador (criar link depende da permissão da
+      # máquina), mas o resultado aparece na execução: olhe aqui antes de publicar.
+      - name: Testes do Explorador com links do Windows
+        continue-on-error: true
+        run: |
+          cd motor
+          dart test --tags links
 
       - name: Gerar o instalador
         run: powershell -ExecutionPolicy Bypass -File scripts\empacotar-windows.ps1

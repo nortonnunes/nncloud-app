@@ -186,6 +186,11 @@ class Api {
       ((await _m('GET', 'fp/item', query: {'id': id}))['item'] as Map).cast<String, dynamic>();
   Future<Map<String, dynamic>> fpFilhos(String id, int depoisDe) =>
       _m('GET', 'fp/filhos', query: {'id': id, 'depois_de': '$depoisDe'});
+  /// Tudo o que há ABAIXO de [id] (`meu`, `e<id>` ou `i<id>`), em páginas pelo id do
+  /// item — a árvore inteira de um drive em poucos pedidos, em vez de um por pasta.
+  /// Servidor anterior a dez/2026 não tem a rota (404): quem chama lista pasta a pasta.
+  Future<Map<String, dynamic>> fpArvore(String id, int depoisDe) =>
+      _m('GET', 'fp/arvore', query: {'id': id, 'depois_de': '$depoisDe'});
   Future<String> fpAncora() async => (await _m('GET', 'fp/ancora'))['ancora'] as String;
   Future<Map<String, dynamic>> fpMudancas(String ancora) => _m('POST', 'fp/mudancas', corpo: {'ancora': ancora}, repetivel: true);
 

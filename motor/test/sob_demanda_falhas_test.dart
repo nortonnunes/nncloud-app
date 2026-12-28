@@ -37,6 +37,10 @@ class ApiFalsa implements Api {
     return {'itens': nuvem[id] ?? [], 'proximo': null};
   }
 
+  /// Um servidor que ainda não tem a listagem inteira: a volta vai pasta a pasta.
+  @override
+  Future<Map<String, dynamic>> fpArvore(String id, int depoisDe) async => throw const ApiErro(404, 'Rota não encontrada.');
+
   @override
   Future<Map<String, dynamic>> fpMudancas(String ancora) async {
     chamadasMudancas++;
@@ -302,7 +306,7 @@ void main() {
     expect(pr.proximaRevisao, isNotNull);
   });
 
-  test('ao abrir o app: volta completa só se a última tiver mais de 12 h', () async {
+  test('ao abrir o app: volta completa só se a última tiver mais de 3 dias', () async {
     nativo.emUso.clear();
     expect(pr.completoVencido, isTrue, reason: 'nunca houve');
     await pr.sincronizar(completo: true);
@@ -310,7 +314,9 @@ void main() {
     final outro = ProvedorSobDemanda(api: api, nativo: nativo, raiz: raiz0(), arquivoEstado: File(p.join(tmp0().path, 'explorer.json')),
         computador: 'X')..carregar();
     expect(outro.completoVencido, isFalse, reason: 'a data da volta completa fica gravada');
-    outro.completoEm = DateTime.now().subtract(const Duration(hours: 13));
+    outro.completoEm = DateTime.now().subtract(const Duration(hours: 60));
+    expect(outro.completoVencido, isFalse);
+    outro.completoEm = DateTime.now().subtract(const Duration(hours: 73));
     expect(outro.completoVencido, isTrue);
   });
 

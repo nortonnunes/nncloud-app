@@ -42,7 +42,9 @@ class NativoWindows implements NativoNuvem {
   @override
   Future<void> criarPlaceholders(String pasta, List<NovoPlaceholder> itens) async {
     if (itens.isEmpty) return;
-    await _canal.invokeMethod('criarPlaceholders', {
+    // A resposta vem item a item: `false` = o Windows não criou aquele (nome que ele não
+    // aceita, caminho longo demais…). Sem olhar, o arquivo faltava calado.
+    final r = await _canal.invokeListMethod<Object?>('criarPlaceholders', {
       'pasta': pasta,
       'itens': [
         for (final i in itens)
@@ -56,6 +58,10 @@ class NativoWindows implements NativoNuvem {
           },
       ],
     });
+    if (r == null) return;
+    for (var k = 0; k < r.length && k < itens.length; k++) {
+      if (r[k] == false) throw FileSystemException('o Windows não criou o item', p.join(pasta, itens[k].nome));
+    }
   }
 
   @override
@@ -103,23 +109,13 @@ class NativoWindows implements NativoNuvem {
 
   // Renomear/apagar a pedido da nuvem: o próprio app mexe no disco, e o nativo
   // aprova na hora (não pergunta de volta ao Dart).
+  // ⚠️ Um arquivo da nuvem é um "ponto de nova análise": `File.renameSync` o recusa. Ver
+  // `disco.dart`, no motor.
   @override
-  Future<void> mover(String de, String para) async {
-    if (FileSystemEntity.isDirectorySync(de)) {
-      Directory(de).renameSync(para);
-    } else {
-      File(de).renameSync(para);
-    }
-  }
+  Future<void> mover(String de, String para) async => moverNoDisco(de, para);
 
   @override
-  Future<void> apagar(String caminho) async {
-    if (FileSystemEntity.isDirectorySync(caminho)) {
-      Directory(caminho).deleteSync();
-    } else {
-      File(caminho).deleteSync();
-    }
-  }
+  Future<void> apagar(String caminho) async => apagarNoDisco(caminho);
 }
 
 class SobDemandaWindows {
@@ -214,8 +210,8 @@ class SobDemandaWindows {
     registrar('conectado em $raiz');
     _observar(raiz);
     unawaited(_seguro(() async {
-      // A árvore inteira só se a última volta completa tiver mais de 12 h (ou nunca
-      // houve): abrir o app de novo não relista milhares de pastas (1.3.2).
+      // A árvore inteira só se a última volta completa for antiga (ou não terminou): abrir
+      // o app de novo não relista tudo.
       final completo = pr.completoVencido;
       registrar(completo ? 'volta completa ao abrir' : 'ao abrir: só as mudanças (volta completa recente)');
       await pr.sincronizar(completo: completo);
@@ -288,26 +284,27 @@ class SobDemandaWindows {
 
   /// Fica o que está no disco (vira arquivo comum); some o que só estava na nuvem.
   Future<void> _limpar(Directory d) async {
-    for (final e in d.listSync(followLinks: false)) {
-      final est = await nativo.estado(e.path);
+    for (final nome in nomesDentro(d.path)) {
+      final caminho = p.join(d.path, nome);
+      final est = await nativo.estado(caminho);
       if (est == null) continue;
       if (est.pasta) {
-        await _limpar(Directory(e.path));
+        await _limpar(Directory(caminho));
         if (est.placeholder) {
-          if (Directory(e.path).listSync().isEmpty) {
+          if (nomesDentro(caminho).isEmpty) {
             try {
-              Directory(e.path).deleteSync();
+              Directory(caminho).deleteSync();
             } catch (_) {}
           } else {
-            await nativo.reverter(e.path);
+            await nativo.reverter(caminho);
           }
         }
       } else if (est.placeholder) {
         if (est.hidratado) {
-          await nativo.reverter(e.path);
+          await nativo.reverter(caminho);
         } else {
           try {
-            File(e.path).deleteSync();
+            File(caminho).deleteSync();
           } catch (_) {}
         }
       }

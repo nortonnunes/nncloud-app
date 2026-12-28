@@ -162,6 +162,38 @@ void main() {
     expect(find.text('Adicionar pasta'), findsNothing);
   });
 
+  /// Windows: o que não subiu diz o MOTIVO — antes a linha era só o nome do arquivo e "Erro".
+  Controle noExplorador(Armazenamento arm) => controleFalso(arm)
+    ..pares = []
+    ..resultados = {}
+    ..aguardando.clear()
+    ..windows = true
+    ..fpSuportado = true
+    ..fpLigado = true
+    ..fpProblemasTeste = {
+      'Drives compartilhados/FINANCEIRO/2026/fluxo de caixa.xlsx':
+          'não foi possível pôr no computador: o arquivo está aberto em outro programa; entra quando ele for fechado',
+      'Compartilhados comigo/Contratos/minuta.docx': 'Sem permissão para guardar aqui.',
+    }
+    ..atividade.insert(
+        0,
+        LinhaAtividade('erro', 'Compartilhados comigo/Contratos/minuta.docx',
+            detalhe: 'Sem permissão para guardar aqui.', quando: DateTime(2026, 10, 28, 14, 31)));
+  for (final escuro in [false, true]) {
+    testWidgets('problemas no Explorador${escuro ? ' escuro' : ''}', (t) async {
+      final c = noExplorador(arm);
+      await tela(t, 'problemas_explorador${escuro ? '_escuro' : ''}', Casca(c, ValueNotifier(ThemeMode.light), ValueNotifier(3)), escuro: escuro);
+    });
+  }
+
+  testWidgets('a atividade recente diz o motivo do erro', (t) async {
+    t.view.physicalSize = const Size(1000, 1250);
+    t.view.devicePixelRatio = 1;
+    await t.pumpWidget(app(Casca(noExplorador(arm), ValueNotifier(ThemeMode.light), ValueNotifier(0))));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('Erro · 14:31 · Sem permissão para guardar aqui.'), findsOneWidget);
+  });
+
   testWidgets('aba Pastas escondida: o número 1 abre a Visão geral', (t) async {
     t.view.physicalSize = const Size(1000, 900);
     t.view.devicePixelRatio = 1;

@@ -20,12 +20,14 @@ class TelaProblemas extends StatelessWidget {
       for (final r in c.resultados.values)
         for (final pr in r.problemas) (c.pares.where((x) => x['id'] == r.par).firstOrNull?['nome'] ?? 'Pasta', pr),
     ];
+    // O NN Cloud no Explorador (Windows): caminho → o motivo, enquanto o problema existir.
+    final noExplorador = c.fpProblemas.entries.toList();
     return ListView(padding: const EdgeInsets.all(28), children: [
       Text('Problemas', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 6),
       Text('Nada aqui foi apagado: o arquivo continua no computador até o problema ser resolvido.', style: TextStyle(color: Cores.fraco(context))),
       const SizedBox(height: 18),
-      if (paradas.isEmpty && itens.isEmpty)
+      if (paradas.isEmpty && itens.isEmpty && noExplorador.isEmpty)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -44,6 +46,20 @@ class TelaProblemas extends StatelessWidget {
             subtitle: Text(msg),
           ),
         ),
+      if (noExplorador.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Card(
+          child: Column(children: [
+            for (final e in noExplorador)
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.report_gmailerrorred, color: Cores.situacao(context, 'alerta')),
+                title: Text(e.key.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${e.key.contains('/') ? '${e.key.substring(0, e.key.lastIndexOf('/'))} · ' : ''}${e.value}'),
+              ),
+          ]),
+        ),
+      ],
       if (itens.isNotEmpty) ...[
         const SizedBox(height: 12),
         Card(
