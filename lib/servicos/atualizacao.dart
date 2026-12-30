@@ -480,6 +480,8 @@ class Atualizador extends ChangeNotifier {
 
   /// Chamado quando o app vai para a bandeja: é a hora certa de trocar.
   Future<void> talvezInstalar() async {
+    // Com um e-mail sendo escrito, a troca espera: reabrir o app fecharia o texto.
+    if (c.emailAberto?.call() ?? false) return;
     if (pronto != null && !manual) await instalar();
   }
 
@@ -491,6 +493,14 @@ class Atualizador extends ChangeNotifier {
     instalando = true;
     erro = null;
     notifyListeners();
+    try {
+      await c.guardarEmail?.call();
+    } catch (_) {
+      instalando = false;
+      erro = 'Há um e-mail sendo escrito que não consegui guardar em Rascunhos. Envie ou feche o e-mail e tente de novo.';
+      notifyListeners();
+      return;
+    }
     try {
       if (Platform.isWindows) {
         final log = p.join(_pasta.path, 'instalar.log');

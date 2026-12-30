@@ -4,6 +4,8 @@
 // Várias mensagens da mesma conversa viram um quadro só ("3 mensagens novas"),
 // e no máximo três quadros ficam empilhados.
 //
+// E-mail novo usa o mesmo quadro: diz quem mandou e, clicado, abre a aba E-mail.
+//
 // E as escolhas da pessoa: menu da conta → "Avisos de mensagem nova".
 import 'dart:async';
 
@@ -16,7 +18,8 @@ import '../widgets/comum.dart';
 class QuadrosMensagem extends StatelessWidget {
   final Alertas alertas;
   final void Function(int conversa) aoAbrir;
-  const QuadrosMensagem(this.alertas, {super.key, required this.aoAbrir});
+  final void Function(int caixa)? aoAbrirEmail;
+  const QuadrosMensagem(this.alertas, {super.key, required this.aoAbrir, this.aoAbrirEmail});
 
   @override
   Widget build(BuildContext context) {
@@ -28,15 +31,19 @@ class QuadrosMensagem extends StatelessWidget {
         children: [
           for (final a in lista)
             Padding(
-              key: ValueKey('quadro-${a.conversa}'),
+              key: ValueKey('quadro-${a.chave}'),
               padding: const EdgeInsets.only(bottom: 10),
               child: QuadroMensagem(
                 a,
                 aoAbrir: () {
-                  alertas.fecharQuadro(a.conversa);
-                  if (a.conversa > 0) aoAbrir(a.conversa);
+                  alertas.fechar(a);
+                  if (a.email > 0) {
+                    aoAbrirEmail?.call(a.email);
+                  } else if (a.conversa > 0) {
+                    aoAbrir(a.conversa);
+                  }
                 },
-                aoFechar: () => alertas.fecharQuadro(a.conversa),
+                aoFechar: () => alertas.fechar(a),
               ),
             ),
         ],
@@ -117,7 +124,7 @@ class _QuadroMensagemState extends State<QuadroMensagem> {
                     : CircleAvatar(
                         radius: 21,
                         backgroundColor: p.primary.withValues(alpha: .14),
-                        child: Icon(Icons.notifications_active_outlined, color: p.primary)),
+                        child: Icon(a.email > 0 ? Icons.mail_outline_rounded : Icons.notifications_active_outlined, color: p.primary)),
                 Positioned(
                   right: -2,
                   top: -2,
@@ -147,9 +154,9 @@ class _QuadroMensagemState extends State<QuadroMensagem> {
                   const SizedBox(height: 3),
                   Text(linha2.isEmpty ? 'Nova mensagem' : linha2,
                       maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 13, height: 1.3)),
-                  if (a.conversa > 0) ...[
+                  if (a.conversa > 0 || a.email > 0) ...[
                     const SizedBox(height: 6),
-                    Text('Clique para abrir a conversa', style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(a.email > 0 ? 'Clique para abrir o e-mail' : 'Clique para abrir a conversa', style: TextStyle(color: p.primary, fontSize: 12, fontWeight: FontWeight.w700)),
                   ],
                 ]),
               ),
@@ -167,7 +174,7 @@ class _QuadroMensagemState extends State<QuadroMensagem> {
     );
     return Semantics(
       liveRegion: true,
-      label: 'Mensagem nova de ${a.titulo}',
+      label: a.email > 0 ? 'E-mail novo. ${a.previa}' : 'Mensagem nova de ${a.titulo}',
       child: MouseRegion(
         onEnter: (_) {
           _sobre = true;
@@ -209,7 +216,7 @@ class _DialogoAvisosState extends State<DialogoAvisos> {
   Widget build(BuildContext context) {
     final p = context.pal;
     return AlertDialog(
-      title: const Text('Avisos de mensagem nova'),
+      title: const Text('Avisos de mensagem e e-mail novos'),
       content: SizedBox(
         width: 460,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -218,7 +225,7 @@ class _DialogoAvisosState extends State<DialogoAvisos> {
             value: al.som,
             onChanged: (v) => setState(() => al.definir(som: v)),
             title: const Text('Tocar um som'),
-            subtitle: const Text('Um toque curto a cada mensagem nova.'),
+            subtitle: const Text('Um toque curto a cada mensagem ou e-mail novo.'),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -226,7 +233,7 @@ class _DialogoAvisosState extends State<DialogoAvisos> {
             onChanged: (v) => setState(() => al.definir(quadro: v)),
             title: const Text('Aviso no canto do app'),
             subtitle:
-                const Text('Com o app na frente, quando você está em outra conversa ou em outra aba. Mostra quem escreveu e o começo da mensagem.'),
+                const Text('Com o app na frente, quando você está em outra conversa ou em outra aba. Mostra quem escreveu e o começo da mensagem (do e-mail, só quem mandou).'),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

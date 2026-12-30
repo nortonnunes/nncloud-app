@@ -11,7 +11,7 @@ import 'dart:io';
 /// `X-NN-App-Versao` e que o servidor compara para oferecer a atualização.
 class AppConfig {
   static const String nome = 'NN Unifi';
-  static const String versao = '1.0.6';
+  static const String versao = '1.0.7';
 
   /// A API do NN Conecta. Em produção é sempre https; `--dart-define=CALLAPP_API=…`
   /// troca o endereço (o de teste só aceita http com `CALLAPP_TESTE=true`).
@@ -35,6 +35,9 @@ class AppConfig {
   static const Duration cicloLista = Duration(seconds: 8);
   static const Duration cicloConversa = Duration(seconds: 4);
   static const Duration cicloConversaOculta = Duration(seconds: 15);
+  /// E-mail novo: de minuto em minuto; com a aba E-mail aberta, mais perto.
+  static const Duration cicloEmail = Duration(seconds: 60);
+  static const Duration cicloEmailAberto = Duration(seconds: 25);
   static const Duration cicloAparencia = Duration(minutes: 10);
   /// Reserva do aviso de versão nova (o principal vem no `/eu`, a cada 30 s).
   static const Duration cicloVersao = Duration(minutes: 10);

@@ -1,0 +1,1076 @@
+{
+ "abre": {
+  "ok": true,
+  "caixa": 1,
+  "caixas": [
+   {
+    "id": 1,
+    "nome": "Ana Lima",
+    "endereco": "ana@empresa.com.br",
+    "compartilhada": false
+   },
+   {
+    "id": 3,
+    "nome": "Financeiro",
+    "endereco": "financeiro@empresa.com.br",
+    "compartilhada": true
+   }
+  ],
+  "total": 18874368,
+  "qtd": 50,
+  "ia": true,
+  "aviso": true,
+  "assinatura": {
+   "html": "<div class=\"cht-ass cht-ass-so\"><div class=\"cht-ass-txt\">Ana Lima<br>\nAtendimento</div></div>",
+   "texto": "Ana Lima\nAtendimento",
+   "auto": true
+  }
+ },
+ "pastas": {
+  "ok": true,
+  "pastas": [
+   {
+    "nome": "INBOX",
+    "rotulo": "Entrada",
+    "papel": "entrada",
+    "total": 64,
+    "novas": 3,
+    "nivel": 0,
+    "abre": true
+   },
+   {
+    "nome": "Sent",
+    "rotulo": "Enviados",
+    "papel": "enviados",
+    "total": 1,
+    "novas": 0,
+    "nivel": 0,
+    "abre": true
+   },
+   {
+    "nome": "Drafts",
+    "rotulo": "Rascunhos",
+    "papel": "rascunhos",
+    "total": 0,
+    "novas": 0,
+    "nivel": 0,
+    "abre": true
+   },
+   {
+    "nome": "Archive",
+    "rotulo": "Arquivo",
+    "papel": "arquivo",
+    "total": 0,
+    "novas": 0,
+    "nivel": 0,
+    "abre": true
+   },
+   {
+    "nome": "Junk",
+    "rotulo": "Spam",
+    "papel": "spam",
+    "total": 1,
+    "novas": 1,
+    "nivel": 0,
+    "abre": true
+   },
+   {
+    "nome": "Trash",
+    "rotulo": "Lixeira",
+    "papel": "lixeira",
+    "total": 0,
+    "novas": 0,
+    "nivel": 0,
+    "abre": true
+   }
+  ],
+  "espaco": {
+   "usado": 29696,
+   "total": 5368709120
+  }
+ },
+ "lista": {
+  "ok": true,
+  "pasta": "INBOX",
+  "papel": "entrada",
+  "itens": [
+   {
+    "uid": 64,
+    "quando": 1798664841,
+    "tamanho": 906,
+    "assunto": "Dúvida sobre o repasse de novembro",
+    "de": {
+     "nome": "Mariana Vasconcelos",
+     "email": "mariana@operadora-exemplo.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     },
+     {
+      "nome": "",
+      "email": "bruna@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<e6bad481ccc5475e0a61e056e1c4d9ca@fora.com>",
+    "previa": "Olá, Ana! Você consegue me confirmar se o repasse de novembro já foi feito? O nosso financeiro precisa fechar o mês até sexta. Contrato 4471 Valor previsto: R$ 18.420,00 Obrigada,",
+    "anexo": false,
+    "lida": false,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 63,
+    "quando": 1798655541,
+    "tamanho": 810,
+    "assunto": "Ofertas de fim de ano",
+    "de": {
+     "nome": "Loja Exemplo",
+     "email": "ofertas@loja-exemplo.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<a90a6786cd0ae3b7b851b52657862503@fora.com>",
+    "previa": "Até 50% de desconto https://www.loja-exemplo.com/ofertas",
+    "anexo": false,
+    "lida": false,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 62,
+    "quando": 1798579941,
+    "tamanho": 3154,
+    "assunto": "Notas de dezembro e comprovante",
+    "de": {
+     "nome": "Contabilidade Exemplo",
+     "email": "fiscal@contabil.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<fb55c3c4b2495e46de25cdd2180cf690@fora.com>",
+    "previa": "Bom dia, Seguem as notas de dezembro e o comprovante. Veja também https://portal.contabil.com.br/notas Att.",
+    "anexo": true,
+    "lida": false,
+    "estrela": true,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 61,
+    "quando": 1798493541,
+    "tamanho": 723,
+    "assunto": "Teste de ataque",
+    "de": {
+     "nome": "Ataque",
+     "email": "x@mau.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<9d36dc8b9dda299a504addb7fa9e3145@fora.com>",
+    "previa": "oi window.INVADIU=1 TOMEI A TELA clique",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 60,
+    "quando": 1793136741,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 60",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<0807ec33fa20af24262aee1857d9258b@fora.com>",
+    "previa": "Segue o relatório da semana 60 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 59,
+    "quando": 1793223141,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 59",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<0cfdc8731847a9cbd2217e1c4b39befc@fora.com>",
+    "previa": "Segue o relatório da semana 59 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 58,
+    "quando": 1793309541,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 58",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<7bc3912ea40542f6699b6e5a83fceb7f@fora.com>",
+    "previa": "Segue o relatório da semana 58 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 57,
+    "quando": 1793395941,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 57",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<7aa076cf4527830345bbbf2ec94b96fd@fora.com>",
+    "previa": "Segue o relatório da semana 57 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 56,
+    "quando": 1793482341,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 56",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<47111210ab8a0159f4a752d3ff02c2e7@fora.com>",
+    "previa": "Segue o relatório da semana 56 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 55,
+    "quando": 1793568741,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 55",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<1903b4871d7deb683a4de27668ea9061@fora.com>",
+    "previa": "Segue o relatório da semana 55 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 54,
+    "quando": 1793655141,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 54",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<954857dfd1868a8d6d3795cf54948daa@fora.com>",
+    "previa": "Segue o relatório da semana 54 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 53,
+    "quando": 1793741541,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 53",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<1f57621f5419e53cd3de6a8b5c2aed23@fora.com>",
+    "previa": "Segue o relatório da semana 53 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 52,
+    "quando": 1793827941,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 52",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<a4c0c668916b38fe0216a4e7768d18d6@fora.com>",
+    "previa": "Segue o relatório da semana 52 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 51,
+    "quando": 1793914341,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 51",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<6d5764ea071c3a06a20dca21af0b00fa@fora.com>",
+    "previa": "Segue o relatório da semana 51 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 50,
+    "quando": 1794000741,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 50",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<c499b43b6a8cca7f7da5876f607f91b3@fora.com>",
+    "previa": "Segue o relatório da semana 50 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 49,
+    "quando": 1794087141,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 49",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<21c6ec3f086184b6f832179958ec6f20@fora.com>",
+    "previa": "Segue o relatório da semana 49 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 48,
+    "quando": 1794173541,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 48",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<dab0cdfcf090c1fdb22c1aa8503cd7ab@fora.com>",
+    "previa": "Segue o relatório da semana 48 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 47,
+    "quando": 1794259941,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 47",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<502d3024cd3db062a0599225bc235587@fora.com>",
+    "previa": "Segue o relatório da semana 47 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 46,
+    "quando": 1794346341,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 46",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<aad1a16236243f550af27b2ce113f6f0@fora.com>",
+    "previa": "Segue o relatório da semana 46 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 45,
+    "quando": 1794432741,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 45",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<d6895f2ca1ce17c8b16ee3525a086085@fora.com>",
+    "previa": "Segue o relatório da semana 45 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 44,
+    "quando": 1794519141,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 44",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<de3a6bd436d81618e9d429ece05ae722@fora.com>",
+    "previa": "Segue o relatório da semana 44 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 43,
+    "quando": 1794605541,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 43",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<c5e2c4609733a8cff9422e347ab87cc0@fora.com>",
+    "previa": "Segue o relatório da semana 43 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 42,
+    "quando": 1794691941,
+    "tamanho": 396,
+    "assunto": "Relatório semanal 42",
+    "de": {
+     "nome": "Setor de Compras",
+     "email": "compras@fornecedor.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<85c7b8db57e68c41fe015405590c97a7@fora.com>",
+    "previa": "Segue o relatório da semana 42 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   },
+   {
+    "uid": 41,
+    "quando": 1794778341,
+    "tamanho": 391,
+    "assunto": "Relatório semanal 41",
+    "de": {
+     "nome": "Rafael Costa",
+     "email": "rafael@cliente.com.br"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "ana@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<9dab20d11e55d35aec57454645d3262b@fora.com>",
+    "previa": "Segue o relatório da semana 41 para conferência.",
+    "anexo": false,
+    "lida": true,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false
+   }
+  ],
+  "total": 64,
+  "pagina": 1,
+  "paginas": 2,
+  "validade": 1700000000
+ },
+ "lista3": {
+  "ok": true,
+  "pasta": "INBOX",
+  "papel": "entrada",
+  "itens": [
+   {
+    "uid": 2,
+    "quando": 1798644741,
+    "tamanho": 365,
+    "assunto": "Comprovante de pagamento",
+    "de": {
+     "nome": "Cliente Dois",
+     "email": "dois@cliente.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "financeiro@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<7f9efc300d19cffab5f4a3654f895fc1@fora.com>",
+    "previa": "Bom dia, preciso de ajuda.",
+    "anexo": false,
+    "lida": false,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false,
+    "por": null
+   },
+   {
+    "uid": 1,
+    "quando": 1798659141,
+    "tamanho": 357,
+    "assunto": "Segunda via do boleto",
+    "de": {
+     "nome": "Cliente Um",
+     "email": "um@cliente.com"
+    },
+    "para": [
+     {
+      "nome": "",
+      "email": "financeiro@empresa.com.br"
+     }
+    ],
+    "mais": 0,
+    "id": "<31535a1092087b2a67f029b6a3569051@fora.com>",
+    "previa": "Bom dia, preciso de ajuda.",
+    "anexo": false,
+    "lida": false,
+    "estrela": false,
+    "respondida": false,
+    "encaminhada": false,
+    "rascunho": false,
+    "por": null
+   }
+  ],
+  "total": 2,
+  "pagina": 1,
+  "paginas": 1,
+  "validade": 1700000000
+ },
+ "m_duvida": {
+  "ok": true,
+  "m": {
+   "uid": 64,
+   "quando": 1798664841,
+   "tamanho": 906,
+   "assunto": "Dúvida sobre o repasse de novembro",
+   "de": {
+    "nome": "Mariana Vasconcelos",
+    "email": "mariana@operadora-exemplo.com.br"
+   },
+   "para": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    },
+    {
+     "nome": "",
+     "email": "bruna@empresa.com.br"
+    }
+   ],
+   "mais": 0,
+   "id": "<e6bad481ccc5475e0a61e056e1c4d9ca@fora.com>",
+   "previa": "",
+   "anexo": false,
+   "lida": true,
+   "estrela": false,
+   "respondida": false,
+   "encaminhada": false,
+   "rascunho": false,
+   "cc": [
+    {
+     "nome": "",
+     "email": "caio@empresa.com.br"
+    }
+   ],
+   "cco": [],
+   "todos": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    },
+    {
+     "nome": "",
+     "email": "bruna@empresa.com.br"
+    }
+   ],
+   "responder": [],
+   "html": "<div><p>Olá, Ana!</p><p>Você consegue me confirmar se o <b>repasse de novembro</b> já foi feito? O nosso financeiro precisa fechar o mês até sexta.</p><ul><li>Contrato 4471</li><li>Valor previsto: R$ 18.420,00</li></ul><p>Obrigada,<br>Mariana</p><div class=\"gmail_quote\"><blockquote>Em 20/12, Ana escreveu:<br>Vou verificar e retorno.</blockquote></div></div>",
+   "css": "\n",
+   "cortado": false,
+   "bloqueadas": 0,
+   "sempre": false,
+   "anexos": [],
+   "lista": false,
+   "por": null
+  }
+ },
+ "m_ofertas": {
+  "ok": true,
+  "m": {
+   "uid": 63,
+   "quando": 1798655541,
+   "tamanho": 810,
+   "assunto": "Ofertas de fim de ano",
+   "de": {
+    "nome": "Loja Exemplo",
+    "email": "ofertas@loja-exemplo.com"
+   },
+   "para": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "mais": 0,
+   "id": "<a90a6786cd0ae3b7b851b52657862503@fora.com>",
+   "previa": "",
+   "anexo": false,
+   "lida": true,
+   "estrela": false,
+   "respondida": false,
+   "encaminhada": false,
+   "rascunho": false,
+   "cc": [],
+   "cco": [],
+   "todos": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "responder": [],
+   "html": "<div><table width=\"600\" style=\"background:#fff4d6\"><tr><td style=\"padding:20px;font-family:Arial;color:#7a2e00\"><h1 style=\"font-size:26px\">Até 50% de desconto</h1><img width=\"500\" height=\"120\" alt=\"Banner\" data-wm-bloqueada=\"1\"><p><a href=\"http://golpe.exemplo.net/entrar\" target=\"_blank\" rel=\"noopener noreferrer nofollow\" data-wm-destino=\"golpe.exemplo.net\">https://www.loja-exemplo.com/ofertas</a></p></td></tr></table></div>",
+   "css": "\n",
+   "cortado": false,
+   "bloqueadas": 1,
+   "sempre": false,
+   "anexos": [],
+   "lista": false,
+   "por": null
+  }
+ },
+ "m_ofertas_img": {
+  "ok": true,
+  "m": {
+   "uid": 63,
+   "quando": 1798655541,
+   "tamanho": 810,
+   "assunto": "Ofertas de fim de ano",
+   "de": {
+    "nome": "Loja Exemplo",
+    "email": "ofertas@loja-exemplo.com"
+   },
+   "para": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "mais": 0,
+   "id": "<a90a6786cd0ae3b7b851b52657862503@fora.com>",
+   "previa": "",
+   "anexo": false,
+   "lida": true,
+   "estrela": false,
+   "respondida": false,
+   "encaminhada": false,
+   "rascunho": false,
+   "cc": [],
+   "cco": [],
+   "todos": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "responder": [],
+   "html": "<div><table width=\"600\" style=\"background:#fff4d6\"><tr><td style=\"padding:20px;font-family:Arial;color:#7a2e00\"><h1 style=\"font-size:26px\">Até 50% de desconto</h1><img src=\"/email/imagem?u=http%3A%2F%2Fimagens.loja-exemplo.com%2Fbanner.png&amp;s=77a6e4976bb8cf9f979e8df2e465ae50329a5351\" width=\"500\" height=\"120\" alt=\"Banner\" loading=\"lazy\"><p><a href=\"http://golpe.exemplo.net/entrar\" target=\"_blank\" rel=\"noopener noreferrer nofollow\" data-wm-destino=\"golpe.exemplo.net\">https://www.loja-exemplo.com/ofertas</a></p></td></tr></table></div>",
+   "css": "\n",
+   "cortado": false,
+   "bloqueadas": 0,
+   "sempre": false,
+   "anexos": [],
+   "lista": false,
+   "por": null
+  }
+ },
+ "m_anexos": {
+  "ok": true,
+  "m": {
+   "uid": 62,
+   "quando": 1798579941,
+   "tamanho": 3154,
+   "assunto": "Notas de dezembro e comprovante",
+   "de": {
+    "nome": "Contabilidade Exemplo",
+    "email": "fiscal@contabil.com.br"
+   },
+   "para": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "mais": 0,
+   "id": "<fb55c3c4b2495e46de25cdd2180cf690@fora.com>",
+   "previa": "",
+   "anexo": true,
+   "lida": true,
+   "estrela": true,
+   "respondida": false,
+   "encaminhada": false,
+   "rascunho": false,
+   "cc": [],
+   "cco": [],
+   "todos": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "responder": [],
+   "html": "<div class=\"wm-puro\">Bom dia,<br>\n<br>\nSeguem as notas de dezembro e o comprovante.<br>\nVeja também <a href=\"https://portal.contabil.com.br/notas\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">https://portal.contabil.com.br/notas</a><br>\n<br>\nAtt.<br>\n</div>",
+   "css": "",
+   "cortado": false,
+   "bloqueadas": 0,
+   "sempre": false,
+   "anexos": [
+    {
+     "nome": "notas-dezembro.pdf",
+     "mime": "application/pdf",
+     "tamanho": 185,
+     "url": "/email/arquivo?caixa=1&pasta=INBOX&uid=62&p=2",
+     "ver": "/email/arquivo?caixa=1&pasta=INBOX&uid=62&p=2&ver=1",
+     "imagem": false
+    },
+    {
+     "nome": "comprovante.png",
+     "mime": "image/png",
+     "tamanho": 1503,
+     "url": "/email/arquivo?caixa=1&pasta=INBOX&uid=62&p=3",
+     "ver": "/email/arquivo?caixa=1&pasta=INBOX&uid=62&p=3&ver=1",
+     "imagem": true
+    }
+   ],
+   "lista": false,
+   "por": null
+  }
+ },
+ "m_ataque": {
+  "ok": true,
+  "m": {
+   "uid": 61,
+   "quando": 1798493541,
+   "tamanho": 723,
+   "assunto": "Teste de ataque",
+   "de": {
+    "nome": "Ataque",
+    "email": "x@mau.com"
+   },
+   "para": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "mais": 0,
+   "id": "<9d36dc8b9dda299a504addb7fa9e3145@fora.com>",
+   "previa": "",
+   "anexo": false,
+   "lida": true,
+   "estrela": false,
+   "respondida": false,
+   "encaminhada": false,
+   "rascunho": false,
+   "cc": [],
+   "cco": [],
+   "todos": [
+    {
+     "nome": "",
+     "email": "ana@empresa.com.br"
+    }
+   ],
+   "responder": [],
+   "html": "<div><p>oi</p><div style=\"background:red\">TOMEI A TELA</div><a>clique</a></div>",
+   "css": ".wm-msg{display:none}\n",
+   "cortado": false,
+   "bloqueadas": 0,
+   "sempre": false,
+   "anexos": [],
+   "lista": false,
+   "por": null
+  }
+ },
+ "e_responder": {
+  "ok": true,
+  "carta": {
+   "para": "Mariana Vasconcelos <mariana@operadora-exemplo.com.br>",
+   "cc": "",
+   "assunto": "Re: Dúvida sobre o repasse de novembro",
+   "original": "",
+   "anexos": []
+  }
+ },
+ "e_todos": {
+  "ok": true,
+  "carta": {
+   "para": "Mariana Vasconcelos <mariana@operadora-exemplo.com.br>",
+   "cc": "bruna@empresa.com.br, caio@empresa.com.br",
+   "assunto": "Re: Dúvida sobre o repasse de novembro",
+   "original": "",
+   "anexos": []
+  }
+ },
+ "e_encaminhar": {
+  "ok": true,
+  "carta": {
+   "para": "",
+   "cc": "",
+   "assunto": "Enc: Dúvida sobre o repasse de novembro",
+   "original": "",
+   "anexos": []
+  }
+ },
+ "naolidas": {
+  "ok": true,
+  "total": 2,
+  "caixas": [
+   {
+    "id": 1,
+    "nome": "Ana Lima",
+    "novas": 0,
+    "marca": ".65",
+    "de": ""
+   },
+   {
+    "id": 3,
+    "nome": "Financeiro",
+    "novas": 2,
+    "marca": ".3",
+    "de": ""
+   }
+  ],
+  "aviso": true
+ }
+}

@@ -20,7 +20,12 @@ class ApiErro implements Exception {
   final int status;
   final String mensagem;
   final String codigo;
-  const ApiErro(this.status, this.mensagem, [this.codigo = '']);
+
+  /// Só nas rotas do e-mail: o tipo da falha (`incerto` = o envio pode ter saído) e,
+  /// no anexo em partes, de onde continuar.
+  final String tipo;
+  final int? recebido;
+  const ApiErro(this.status, this.mensagem, [this.codigo = '', this.tipo = '', this.recebido]);
 
   /// Sem resposta do servidor (rede, DNS, tempo esgotado).
   bool get semRede => status == 0;
@@ -67,8 +72,22 @@ class Api {
     return q == null || q.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, ...q});
   }
 
-  Future<dynamic> get(String caminho, {Map<String, String>? q}) =>
-      _pedir(() => _http.get(uri(caminho, q), headers: cabecalhos()).timeout(const Duration(seconds: 30)), repetivel: true);
+  Future<dynamic> get(String caminho, {Map<String, String>? q, Duration tempo = const Duration(seconds: 30)}) =>
+      _pedir(() => _http.get(uri(caminho, q), headers: cabecalhos()).timeout(tempo), repetivel: true);
+
+  /// POST como formulário (as rotas do e-mail são as do site, que leem os campos assim).
+  Future<dynamic> formulario(String caminho, Map<String, String> campos, {Duration tempo = const Duration(seconds: 60)}) =>
+      _pedir(() => _http.post(uri(caminho), headers: cabecalhos(), body: campos).timeout(tempo));
+
+  /// Um pedaço de arquivo que já está na memória (anexo do e-mail, em partes).
+  Future<dynamic> pedaco(String caminho, Map<String, String> campos, List<int> bytes, {String campo = 'parte'}) => _pedir(() async {
+        final req = http.MultipartRequest('POST', uri(caminho))
+          ..headers.addAll(cabecalhos())
+          ..fields.addAll(campos)
+          ..files.add(http.MultipartFile.fromBytes(campo, bytes, filename: 'parte'));
+        final r = await _http.send(req).timeout(const Duration(minutes: 3));
+        return http.Response.fromStream(r);
+      });
 
   Future<dynamic> post(String caminho, [Map<String, dynamic>? corpo]) => _pedir(
       () => _http.post(uri(caminho), headers: cabecalhos(json: true), body: jsonEncode(corpo ?? {})).timeout(const Duration(seconds: 30)));
@@ -175,7 +194,9 @@ class Api {
         return ApiErro(status, (er['message'] ?? 'Erro $status').toString(), (er['code'] ?? '').toString());
       }
       // As ações do Atendimento respondem no formato da Mesa: `{ok, error: "texto"}`.
-      if (er is String && er.isNotEmpty) return ApiErro(status, er);
+      // E as do e-mail, no do webmail: `{ok, erro: "texto", tipo, recebido}`.
+      final msg = er is String && er.isNotEmpty ? er : (j is Map ? (j['erro'] ?? '').toString() : '');
+      if (msg.isNotEmpty) return ApiErro(status, msg, '', (j['tipo'] ?? '').toString(), (j['recebido'] as num?)?.toInt());
     } catch (_) {}
     return ApiErro(status, switch (status) {
       413 => 'O arquivo passou do limite do servidor.',

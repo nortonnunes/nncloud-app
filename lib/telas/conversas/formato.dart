@@ -258,6 +258,19 @@ class ControladorFormatado extends TextEditingController {
     super.value = TextEditingValue(text: t.toString(), selection: TextSelection.collapsed(offset: t.length));
   }
 
+  /// Carrega um texto já separado em trechos (o e-mail tem a leitura de HTML dele).
+  void carregarPartes(List<Parte> partes) {
+    final t = StringBuffer();
+    final est = <Estilo>[];
+    for (final p in partes) {
+      t.write(p.texto);
+      est.addAll(List<Estilo>.filled(p.texto.length, p.estilo));
+    }
+    _estilos = est;
+    _temPendente = false;
+    super.value = TextEditingValue(text: t.toString(), selection: TextSelection.collapsed(offset: t.length));
+  }
+
   void limpar() {
     _estilos = [];
     _temPendente = false;

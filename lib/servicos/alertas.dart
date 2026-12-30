@@ -15,6 +15,9 @@
 // mensagens novas antes da lista). A mesma mensagem pode chegar pelas duas — o
 // id da última mensagem avisada, por conversa, é o que impede o aviso em dobro.
 //
+// O E-MAIL novo usa os mesmos avisos (`chegouEmail`, alimentado pelo `VigiaEmail`): diz
+// quem mandou, nunca o assunto.
+//
 // ⚠️ "Não perturbe" (o status escolhido nas Conversas) cala o som e a
 // notificação do sistema; o quadro no canto e a bolinha continuam.
 import 'package:flutter/foundation.dart';
@@ -24,6 +27,7 @@ import 'armazenamento.dart';
 /// Um aviso de mensagem nova (o quadro no canto do app e a notificação).
 class AvisoMensagem {
   final int conversa;
+  final int email;         // a caixa, quando o aviso é de e-mail novo (0 = conversa)
   final String titulo;     // nome da pessoa (direta) ou do grupo
   final bool grupo;
   final String autor;      // quem escreveu a última (pode vir vazio)
@@ -35,6 +39,7 @@ class AvisoMensagem {
 
   const AvisoMensagem({
     required this.conversa,
+    this.email = 0,
     required this.titulo,
     this.grupo = false,
     this.autor = '',
@@ -47,6 +52,7 @@ class AvisoMensagem {
 
   AvisoMensagem juntar(AvisoMensagem novo, int seq) => AvisoMensagem(
         conversa: conversa,
+        email: email,
         titulo: novo.titulo.isNotEmpty ? novo.titulo : titulo,
         grupo: novo.grupo || grupo,
         autor: novo.autor.isNotEmpty ? novo.autor : autor,
@@ -57,12 +63,16 @@ class AvisoMensagem {
         seq: seq,
       );
 
+  /// Avisos da mesma conversa (ou da mesma caixa de e-mail) viram um quadro só.
+  String get chave => email > 0 ? 'e$email' : 'c$conversa';
+
   /// O título da notificação do sistema (direta: a pessoa; grupo: o grupo).
   String get tituloNotificacao => titulo.isEmpty ? 'Conversas' : titulo;
 
   /// O texto da notificação do sistema — SEM o conteúdo da mensagem: ela
   /// aparece na tela bloqueada e na central de notificações.
   String get textoNotificacao {
+    if (email > 0) return quantas > 1 ? '$quantas novos. $previa' : previa;
     if (conversa < 0) return 'É assim que a notificação de mensagem nova aparece.';
     final n = quantas < 1 ? 1 : quantas;
     if (grupo && autor.isNotEmpty) {
@@ -169,6 +179,35 @@ class Alertas extends ChangeNotifier {
     return feito;
   }
 
+  /// Chegou e-mail na caixa. `naTela` = a pessoa está com ela aberta: aí a lista já mostra.
+  String chegouEmail(int caixa, {String de = '', String caixaNome = '', int quantas = 1, bool naTela = false, DateTime? agora}) {
+    if (caixa <= 0 || (naTela && _janelaEmFoco)) return 'nada';
+    final onde = caixaNome.isEmpty ? '' : ' em $caixaNome';
+    final aviso = AvisoMensagem(
+      conversa: 0,
+      email: caixa,
+      titulo: 'E-mail novo',
+      previa: de.isEmpty ? 'Chegou mensagem$onde.' : 'De $de$onde.',
+      quantas: quantas < 1 ? 1 : quantas,
+      seq: ++_seq,
+    );
+    var feito = 'nada';
+    if (_janelaEmFoco) {
+      if (quadro) {
+        _empilhar(aviso);
+        feito = 'quadro';
+      }
+    } else if (notificacao && !naoPerturbe) {
+      final f = mostrarNotificacao;
+      if (f != null) {
+        f(aviso).catchError((_) {});
+        feito = 'notificacao';
+      }
+    }
+    _talvezSom(agora ?? DateTime.now());
+    return feito;
+  }
+
   /// Uma rajada (várias conversas de uma vez) toca o som uma vez só.
   void _talvezSom(DateTime agora) {
     if (!som || naoPerturbe) return;
@@ -181,7 +220,7 @@ class Alertas extends ChangeNotifier {
 
   void _empilhar(AvisoMensagem a) {
     final l = [...quadros.value];
-    final i = l.indexWhere((x) => x.conversa == a.conversa);
+    final i = l.indexWhere((x) => x.chave == a.chave);
     if (i >= 0) {
       final junto = l.removeAt(i).juntar(a, a.seq);
       l.insert(0, junto);
@@ -191,8 +230,12 @@ class Alertas extends ChangeNotifier {
     quadros.value = l.take(maxQuadros).toList();
   }
 
-  void fecharQuadro(int conversa) {
-    final l = quadros.value.where((x) => x.conversa != conversa).toList();
+  void fecharQuadro(int conversa) => _fechar('c$conversa');
+  void fecharEmail(int caixa) => _fechar('e$caixa');
+  void fechar(AvisoMensagem a) => _fechar(a.chave);
+
+  void _fechar(String chave) {
+    final l = quadros.value.where((x) => x.chave != chave).toList();
     if (l.length != quadros.value.length) quadros.value = l;
   }
 

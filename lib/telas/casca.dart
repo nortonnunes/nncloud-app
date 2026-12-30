@@ -1,7 +1,8 @@
 // A casca da sessão: o topo igual ao do NN Conecta — a faixa da logo (com a
 // imagem do tema sazonal, quando há) e os ícones do app à direita, inclusive o
 // Minimizar; embaixo, a barra do menu em onda, na cor do tema escolhido lá
-// (Início · Conversas · Atendimento · NN News · Avisos + a busca do devedor) —,
+// (Início · Conversas · E-mail, para quem tem caixa · Atendimento · NN News ·
+// Avisos + a busca do devedor) —,
 // o conteúdo e, por cima de tudo, o COMUNICADO (que só sai com "Entendi").
 // Versão nova publicada: um aviso (uma vez por versão) e o botão "Atualizar".
 import 'dart:async';
@@ -27,6 +28,8 @@ import 'atendimento/busca_topo.dart';
 import 'aviso_mensagem.dart';
 import 'avisos.dart';
 import 'conversas/conversas.dart';
+import 'email/email.dart';
+import 'email/pecas.dart' show guardarAntesDeSair;
 import 'inicio.dart';
 import 'news.dart';
 
@@ -36,7 +39,8 @@ class Casca extends StatefulWidget {
   final Future<void> Function() aoMinimizar;
   const Casca(this.c, this.atualizador, {super.key, required this.aoMinimizar});
 
-  /// A aba aberta (0 Início · 1 Conversas · 2 NN News · 3 Avisos · 4 Atendimento).
+  /// A aba aberta (0 Início · 1 Conversas · 2 NN News · 3 Avisos · 4 Atendimento ·
+  /// 5 E-mail, só para quem tem caixa).
   /// ⚠️ Os números são FIXOS (notificações e atalhos pulam por eles); a ORDEM do
   /// menu é outra coisa — o Atendimento aparece depois de Conversas.
   static final aba = ValueNotifier<int>(0);
@@ -44,7 +48,15 @@ class Casca extends StatefulWidget {
   /// Pedido de abrir uma conversa (notificação tocada, atalho do painel).
   static final conversaPedida = ValueNotifier<int?>(null);
 
+  /// Pedido de abrir uma caixa de e-mail (aviso clicado). 0 = nenhum.
+  static final caixaPedida = ValueNotifier<int>(0);
+
   static void irPara(int i) => aba.value = i;
+
+  static void abrirEmail(int caixa) {
+    if (caixa > 0) caixaPedida.value = caixa;
+    aba.value = 5;
+  }
 
   static void abrirConversa(int id) {
     if (id <= 0) return;
@@ -69,6 +81,7 @@ class _CascaState extends State<Casca> {
     super.initState();
     Casca.aba.addListener(_mudou);
     c.addListener(_mudou);
+    c.email.addListener(_mudou);
     a.addListener(_mudou);
     WidgetsBinding.instance.addPostFrameCallback((_) => _talvezAvisarVersao());
   }
@@ -77,6 +90,7 @@ class _CascaState extends State<Casca> {
   void dispose() {
     Casca.aba.removeListener(_mudou);
     c.removeListener(_mudou);
+    c.email.removeListener(_mudou);
     a.removeListener(_mudou);
     super.dispose();
   }
@@ -119,7 +133,8 @@ class _CascaState extends State<Casca> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final aba = Casca.aba.value;
+    // Sem caixa de e-mail (nunca teve, ou deixou de ter) a aba não existe.
+    final aba = Casca.aba.value == 5 && !c.email.tem ? 0 : Casca.aba.value;
     return Scaffold(
       body: Stack(children: [
         Column(children: [
@@ -139,6 +154,12 @@ class _CascaState extends State<Casca> {
                       ativo: aba == 1,
                       selo: c.naoLidas,
                       onTap: () => Casca.irPara(1)),
+                  if (c.email.tem)
+                    LinkMenu(
+                        rotulo: 'E-mail',
+                        ativo: aba == 5,
+                        selo: c.email.total,
+                        onTap: () => Casca.irPara(5)),
                   LinkMenu(
                       rotulo: 'Atendimento',
                       ativo: aba == 4,
@@ -184,6 +205,9 @@ class _CascaState extends State<Casca> {
                   TelaNews(c, ativa: aba == 2),
                   TelaAvisos(c, ativa: aba == 3),
                   TelaAtendimento(c),
+                  c.email.tem
+                      ? TelaEmail(c, ativa: aba == 5, pedida: Casca.caixaPedida)
+                      : const SizedBox.shrink(),
                 ]),
               ),
               // Mensagem nova com o app na frente, noutra conversa ou aba (o
@@ -191,7 +215,9 @@ class _CascaState extends State<Casca> {
               Positioned(
                 top: 14,
                 right: 18,
-                child: QuadrosMensagem(c.alertas, aoAbrir: Casca.abrirConversa),
+                child: QuadrosMensagem(c.alertas,
+                    aoAbrir: Casca.abrirConversa,
+                    aoAbrirEmail: Casca.abrirEmail),
               ),
             ]),
           ),
@@ -325,6 +351,14 @@ class _FaixaTopoState extends State<FaixaTopo> {
           selo: c.naoLidas,
           onTap: () => Casca.irPara(1)),
       const SizedBox(width: 8),
+      if (c.email.tem) ...[
+        IconeTopo(
+            tooltip: 'E-mail',
+            icone: Icons.mail_outline_rounded,
+            selo: c.email.total,
+            onTap: () => Casca.irPara(5)),
+        const SizedBox(width: 8),
+      ],
       IconeTopo(
         tooltip: c.escuro ? 'Usar o modo claro' : 'Usar o modo escuro',
         icone: c.escuro ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -536,6 +570,14 @@ class DialogoAtualizacao extends StatelessWidget {
           linhas.add(Text(a.erro!,
               style: TextStyle(color: p.danger, fontWeight: FontWeight.w600)));
         } else {
+          // Baixada, mas a instalação parou (um e-mail que não foi guardado, por exemplo).
+          if (a.erro != null) {
+            linhas.addAll([
+              Text(a.erro!,
+                  style: TextStyle(color: p.danger, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8)
+            ]);
+          }
           linhas.add(Text(
               a.pronto != null
                   ? 'Pronta para instalar. Ao clicar em "Atualizar agora", o app fecha e abre de novo em alguns segundos — termine antes o atendimento em curso.'
@@ -792,7 +834,8 @@ class _MenuUsuario extends StatelessWidget {
                 ],
               ),
             );
-            if (ok == true) await c.sair();
+            if (ok != true || !context.mounted) return;
+            if (await guardarAntesDeSair(context, c)) await c.sair();
         }
       },
       itemBuilder: (_) => [

@@ -24,6 +24,7 @@ import 'servicos/som.dart';
 import 'tema.dart';
 import 'telas/acesso.dart';
 import 'telas/casca.dart';
+import 'telas/email/pecas.dart' show guardarAntesDeSair;
 
 final navegador = GlobalKey<NavigatorState>();
 
@@ -32,6 +33,15 @@ Future<void> main(List<String> args) async {
   await initializeDateFormatting('pt_BR');
   final arm = Armazenamento();
   await arm.iniciar();
+
+  // Só na compilação de teste (CALLAPP_TESTE): entra com um token dado, sem tocar no chaveiro.
+  final fixo = AppConfig.modoTeste ? (Platform.environment['CALLAPP_TOKEN'] ?? '') : '';
+  if (fixo.isNotEmpty) {
+    arm.usarTokenFixo = true;
+    await arm.gravarChaveComputador('nncd_teste');
+    await arm.gravarToken(fixo);
+    Casca.aba.value = int.tryParse(Platform.environment['CALLAPP_ABA'] ?? '') ?? 0;
+  }
 
   final unico = await InstanciaUnica.garantir(arm.dados, () => Janela.mostrar());
   if (!unico) exit(0);   // a outra cópia foi avisada e voltou para a tela
@@ -68,11 +78,13 @@ Future<void> main(List<String> args) async {
     c.janelaVisivel = true;
     if (payload != null && payload.startsWith('conversa:')) {
       Casca.abrirConversa(int.tryParse(payload.substring(9)) ?? 0);
+    } else if (payload != null && payload.startsWith('email:')) {
+      Casca.abrirEmail(int.tryParse(payload.substring(6)) ?? 0);
     }
   }));
-  // Mensagem nova: o `Alertas` decide (quadro no canto, notificação, som).
+  // Mensagem ou e-mail novo: o `Alertas` decide (quadro no canto, notificação, som).
   c.alertas.tocarSom = Som.mensagem;
-  c.alertas.mostrarNotificacao = (a) => notif.mostrar(a.tituloNotificacao, a.textoNotificacao, payload: 'conversa:${a.conversa}');
+  c.alertas.mostrarNotificacao = (a) => notif.mostrar(a.tituloNotificacao, a.textoNotificacao, payload: a.email > 0 ? 'email:${a.email}' : 'conversa:${a.conversa}');
 
   c.aoChegarComunicado = (novos) async {
     await Janela.chamarAtencao();
@@ -206,22 +218,24 @@ class _AppCallcenterState extends State<AppCallcenter> with WindowListener, Widg
 class Bandeja with TrayListener {
   final Controle c;
   Bandeja(this.c);
-  int? _ultimo;
+  (int, int)? _ultimo;
 
   Future<void> iniciar() async {
     trayManager.addListener(this);
     await _icone();
     await _menu();
-    c.addListener(() async {
-      final n = c.naoLidas + c.comunicados.length;
-      if (n != _ultimo) {
-        _ultimo = n;
-        try {
-          await _icone();
-          await _menu();
-        } catch (_) {}
-      }
-    });
+    c.addListener(_mudou);
+    c.email.addListener(_mudou);
+  }
+
+  Future<void> _mudou() async {
+    final n = (c.naoLidas + c.comunicados.length, c.email.total);
+    if (n == _ultimo) return;
+    _ultimo = n;
+    try {
+      await _icone();
+      await _menu();
+    } catch (_) {}
   }
 
   Future<void> _icone() async {
@@ -249,6 +263,9 @@ class Bandeja with TrayListener {
     await trayManager.setContextMenu(Menu(items: [
       MenuItem(key: 'abrir', label: 'Abrir o ${AppConfig.nome}'),
       if (c.naoLidas > 0) MenuItem(key: 'conversas', label: 'Conversas (${c.naoLidas} não ${c.naoLidas == 1 ? 'lida' : 'lidas'})'),
+      // O e-mail aparece aqui, mas não acende a bolinha: ela é das mensagens e dos
+      // comunicados, que esperam resposta na hora.
+      if (c.email.tem && c.email.total > 0) MenuItem(key: 'email', label: 'E-mail (${c.email.total} não ${c.email.total == 1 ? 'lido' : 'lidos'})'),
       MenuItem.separator(),
       MenuItem(key: 'sair', label: 'Sair do ${AppConfig.nome}'),
     ]));
@@ -280,6 +297,9 @@ class Bandeja with TrayListener {
       case 'conversas':
         await _abrir();
         Casca.irPara(1);
+      case 'email':
+        await _abrir();
+        Casca.irPara(5);
       case 'sair':
         await _abrir();
         final ctx = navegador.currentContext;
@@ -298,6 +318,8 @@ class Bandeja with TrayListener {
                 ) ??
                 false;
         if (!sair) return;
+        final depois = navegador.currentContext;
+        if (depois != null && depois.mounted && !await guardarAntesDeSair(depois, c)) return;
         try {
           await trayManager.destroy();
         } catch (_) {}

@@ -3,7 +3,7 @@ description: "NN Unifi — o aplicativo dos tele atendentes (Windows, macOS e Li
 publish_to: 'none'
 # ⚠️ `version` e `AppConfig.versao` andam JUNTOS: é a versão que o servidor compara
 # para decidir se há atualização.
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.5.0
@@ -27,6 +27,7 @@ dependencies:
   audioplayers: 6.7.1
   web_socket_channel: ^3.0.1
   flutter_widget_from_html_core: 0.17.4
+  html: ^0.15.5
   desktop_drop: 0.8.4
   pasteboard: ^0.5.0
   crypto: ^3.0.3

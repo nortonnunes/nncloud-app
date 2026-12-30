@@ -18,6 +18,7 @@ import '../api/cliente.dart';
 import '../config.dart';
 import 'alertas.dart';
 import 'armazenamento.dart';
+import 'email.dart';
 
 enum Fase { iniciando, computador, login, pronto, bloqueado }
 
@@ -32,6 +33,14 @@ class Controle extends ChangeNotifier {
 
   /// Os avisos de mensagem nova (quadro no canto, notificação, som).
   final Alertas alertas;
+
+  /// As não lidas do e-mail e o aviso de e-mail novo.
+  late final VigiaEmail email = VigiaEmail(api, alertas);
+
+  /// Há um e-mail sendo escrito? E como guardá-lo em Rascunhos antes de o app fechar
+  /// (atualização, Sair). Ligados pela tela de escrever.
+  bool Function()? emailAberto;
+  Future<void> Function()? guardarEmail;
 
   Fase fase = Fase.iniciando;
   String? motivo;           // texto da tela de bloqueio / do computador recusado
@@ -204,6 +213,7 @@ class Controle extends ChangeNotifier {
     eu = null;
     comunicados = [];
     naoLidas = 0;
+    email.limpar();
     alertas.limpar();
   }
 
@@ -223,18 +233,20 @@ class Controle extends ChangeNotifier {
     _tComunicados = Timer.periodic(AppConfig.cicloComunicados, (_) => verComunicados());
     _tEu = Timer.periodic(AppConfig.cicloEu, (_) => atualizarEu());
     _tAparencia = Timer.periodic(AppConfig.cicloAparencia, (_) => _carregarAparencia());
+    email.ligar();
   }
 
   void _pararCiclos() {
     _tComunicados?.cancel();
     _tEu?.cancel();
     _tAparencia?.cancel();
+    email.parar();
   }
 
   /// Chamado ao voltar da bandeja: tudo de novo, na hora.
   Future<void> acordou() async {
     if (fase != Fase.pronto) return;
-    await Future.wait([_carregarAparencia(), atualizarEu(), verComunicados()]);
+    await Future.wait([_carregarAparencia(), atualizarEu(), verComunicados(), email.conferir()]);
   }
 
   Future<void> atualizarEu() async {
@@ -318,6 +330,8 @@ class Controle extends ChangeNotifier {
     eu = r;
     naoLidas = (r['nao_lidas'] as num?)?.toInt() ?? 0;
     alertas.naoPerturbe = ((r['status'] as Map?)?['escolhido'] ?? '') == 'nao_perturbe';
+    // Servidor antigo não manda `webmail`: o ícone e a aba simplesmente não aparecem.
+    email.definirTem((r['webmail'] as Map?)?['tem'] == true);
     final m = (r['modo'] ?? 'claro').toString();
     if (m != modo) {
       modo = m == 'escuro' ? 'escuro' : 'claro';
@@ -358,6 +372,7 @@ class Controle extends ChangeNotifier {
   void dispose() {
     _tCodigo?.cancel();
     _pararCiclos();
+    email.dispose();
     super.dispose();
   }
 }
