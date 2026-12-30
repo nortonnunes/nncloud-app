@@ -70,6 +70,7 @@ class _TelaAtendimentoState extends State<TelaAtendimento> {
   Future<void> _buscar(String q, {int page = 1}) async {
     q = q.trim();
     final meu = ++_pedido;
+    if (_campo.text != q) _campo.text = q;
     setState(() {
       _q = q;
       _page = page;
@@ -96,8 +97,30 @@ class _TelaAtendimentoState extends State<TelaAtendimento> {
     }
   }
 
+  /// A busca da própria tela: no começo e, com a do alto desligada, sempre.
+  Widget _campoDeBusca({bool foco = false}) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _campo,
+              autofocus: foco,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                  hintText: 'Nome, CPF, telefone ou contrato'),
+              onSubmitted: (v) => _buscar(v),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+              onPressed: () => _buscar(_campo.text),
+              child: const Text('Buscar')),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final buscaNoAlto = widget.c.pode('busca');
     if (_fichaId != null) {
       return FichaDevedor(
         key: ValueKey(_fichaId),
@@ -132,11 +155,15 @@ class _TelaAtendimentoState extends State<TelaAtendimento> {
           const SizedBox(height: 4),
           Text(
             _q.isEmpty
-                ? 'Use a busca no alto da tela — nome, CPF/CNPJ, telefone ou número do contrato.'
+                ? '${buscaNoAlto ? 'Use a busca no alto da tela —' : 'Busque por'} nome, CPF/CNPJ, telefone ou número do contrato.'
                 : 'Buscando por “$_q” em nome, e-mail, CPF/CNPJ, telefone e contrato.',
             style: TextStyle(color: p.muted, fontSize: 15),
           ),
           const SizedBox(height: 20),
+          if (_q.isNotEmpty && !buscaNoAlto) ...[
+            Align(alignment: Alignment.centerLeft, child: _campoDeBusca()),
+            const SizedBox(height: 18)
+          ],
           if (_erro != null) ...[
             Alerta(Text(_erro!), tom: 'perigo'),
             const SizedBox(height: 14)
@@ -154,25 +181,7 @@ class _TelaAtendimentoState extends State<TelaAtendimento> {
                   const Text('Nenhuma busca ainda.',
                       style: TextStyle(fontSize: 15)),
                   const SizedBox(height: 14),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _campo,
-                          autofocus: true,
-                          textInputAction: TextInputAction.search,
-                          decoration: const InputDecoration(
-                              hintText: 'Nome, CPF, telefone ou contrato'),
-                          onSubmitted: (v) => _buscar(v),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                          onPressed: () => _buscar(_campo.text),
-                          child: const Text('Buscar')),
-                    ]),
-                  ),
+                  _campoDeBusca(foco: true),
                 ]),
               ),
             )

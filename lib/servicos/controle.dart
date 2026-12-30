@@ -72,6 +72,13 @@ class Controle extends ChangeNotifier {
   Timer? _tCodigo, _tComunicados, _tEu, _tAparencia;
   bool _carregandoEu = false;
 
+  /// O que esta pessoa vê no menu (Sistema → NN Unifi → Menus e pesquisa). As chaves são
+  /// as do servidor: inicio, conversas, email, atendimento, busca, news, avisos.
+  Map<String, bool> _menus = const {};
+
+  /// A área está liberada? Servidor antigo não manda a lista: tudo aparece, como antes.
+  bool pode(String area) => _menus[area] ?? true;
+
   bool get escuro => modo == 'escuro';
   String get primeiroNome => (eu?['primeiro'] ?? '').toString();
   int get meuId => (eu?['id'] as num?)?.toInt() ?? 0;
@@ -211,6 +218,7 @@ class Controle extends ChangeNotifier {
     api.token = null;
     await arm.gravarToken(null);
     eu = null;
+    _menus = const {};
     comunicados = [];
     naoLidas = 0;
     email.limpar();
@@ -329,6 +337,8 @@ class Controle extends ChangeNotifier {
   void _aplicarEu(Map<String, dynamic> r) {
     eu = r;
     naoLidas = (r['nao_lidas'] as num?)?.toInt() ?? 0;
+    final menus = r['menus'];
+    _menus = menus is Map ? {for (final e in menus.entries) e.key.toString(): e.value == true} : const {};
     alertas.naoPerturbe = ((r['status'] as Map?)?['escolhido'] ?? '') == 'nao_perturbe';
     // Servidor antigo não manda `webmail`: o ícone e a aba simplesmente não aparecem.
     email.definirTem((r['webmail'] as Map?)?['tem'] == true);

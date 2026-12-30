@@ -2,7 +2,8 @@
 // imagem do tema sazonal, quando há) e os ícones do app à direita, inclusive o
 // Minimizar; embaixo, a barra do menu em onda, na cor do tema escolhido lá
 // (Início · Conversas · E-mail, para quem tem caixa · Atendimento · NN News ·
-// Avisos + a busca do devedor) —,
+// Avisos + a busca do devedor; cada um pode ser desligado, para todos ou por pessoa, em
+// Sistema → NN Unifi → Menus e pesquisa) —,
 // o conteúdo e, por cima de tudo, o COMUNICADO (que só sai com "Entendi").
 // Versão nova publicada: um aviso (uma vez por versão) e o botão "Atualizar".
 import 'dart:async';
@@ -44,6 +45,9 @@ class Casca extends StatefulWidget {
   /// ⚠️ Os números são FIXOS (notificações e atalhos pulam por eles); a ORDEM do
   /// menu é outra coisa — o Atendimento aparece depois de Conversas.
   static final aba = ValueNotifier<int>(0);
+
+  /// O menu, na ordem da barra: o número da aba e a área que a libera.
+  static const ordem = [(0, 'inicio'), (1, 'conversas'), (5, 'email'), (4, 'atendimento'), (2, 'news'), (3, 'avisos')];
 
   /// Pedido de abrir uma conversa (notificação tocada, atalho do painel).
   static final conversaPedida = ValueNotifier<int?>(null);
@@ -133,8 +137,13 @@ class _CascaState extends State<Casca> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    // Sem caixa de e-mail (nunca teve, ou deixou de ter) a aba não existe.
-    final aba = Casca.aba.value == 5 && !c.email.tem ? 0 : Casca.aba.value;
+    // Só as áreas liberadas para a pessoa; a desligada nem é montada (não consulta nada).
+    // O e-mail exige também ter caixa — e não some com uma mensagem sendo escrita.
+    bool liberada(String area) => area == 'email' ? c.email.tem || (c.emailAberto?.call() ?? false) : c.pode(area);
+    final abas = [for (final (i, area) in Casca.ordem) if (liberada(area)) i];
+    // A aba pedida pode ter sido desligada agora: cai na primeira que sobrou.
+    final aba = abas.contains(Casca.aba.value) ? Casca.aba.value : (abas.isEmpty ? -1 : abas.first);
+    Widget tela(int i, Widget Function() montar) => abas.contains(i) ? montar() : const SizedBox.shrink();
     return Scaffold(
       body: Stack(children: [
         Column(children: [
@@ -145,36 +154,45 @@ class _CascaState extends State<Casca> {
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
               child: LayoutBuilder(builder: (_, cons) {
                 final links = Row(mainAxisSize: MainAxisSize.min, children: [
-                  LinkMenu(
-                      rotulo: 'Início',
-                      ativo: aba == 0,
-                      onTap: () => Casca.irPara(0)),
-                  LinkMenu(
-                      rotulo: 'Conversas',
-                      ativo: aba == 1,
-                      selo: c.naoLidas,
-                      onTap: () => Casca.irPara(1)),
-                  if (c.email.tem)
+                  if (abas.contains(0))
+                    LinkMenu(
+                        rotulo: 'Início',
+                        ativo: aba == 0,
+                        onTap: () => Casca.irPara(0)),
+                  if (abas.contains(1))
+                    LinkMenu(
+                        rotulo: 'Conversas',
+                        ativo: aba == 1,
+                        selo: c.naoLidas,
+                        onTap: () => Casca.irPara(1)),
+                  if (abas.contains(5))
                     LinkMenu(
                         rotulo: 'E-mail',
                         ativo: aba == 5,
                         selo: c.email.total,
                         onTap: () => Casca.irPara(5)),
-                  LinkMenu(
-                      rotulo: 'Atendimento',
-                      ativo: aba == 4,
-                      onTap: () => Casca.irPara(4)),
-                  LinkMenu(
-                      rotulo:
-                          ((c.aparencia?['news'] as Map?)?['nome'] ?? 'NN News')
-                              .toString(),
-                      ativo: aba == 2,
-                      onTap: () => Casca.irPara(2)),
-                  LinkMenu(
-                      rotulo: 'Avisos',
-                      ativo: aba == 3,
-                      onTap: () => Casca.irPara(3)),
+                  if (abas.contains(4))
+                    LinkMenu(
+                        rotulo: 'Atendimento',
+                        ativo: aba == 4,
+                        onTap: () => Casca.irPara(4)),
+                  if (abas.contains(2))
+                    LinkMenu(
+                        rotulo:
+                            ((c.aparencia?['news'] as Map?)?['nome'] ?? 'NN News')
+                                .toString(),
+                        ativo: aba == 2,
+                        onTap: () => Casca.irPara(2)),
+                  if (abas.contains(3))
+                    LinkMenu(
+                        rotulo: 'Avisos',
+                        ativo: aba == 3,
+                        onTap: () => Casca.irPara(3)),
                 ]);
+                // A busca leva à ficha: sem o Atendimento ela não tem aonde ir.
+                if (!c.pode('busca') || !abas.contains(4)) {
+                  return SizedBox(height: 40, child: Center(child: links));
+                }
                 final busca =
                     BuscaDevedor(c, irParaAtendimento: () => Casca.irPara(4));
                 // Como no site: o menu CENTRALIZADO na barra. Em tela estreita
@@ -199,16 +217,17 @@ class _CascaState extends State<Casca> {
           Expanded(
             child: Stack(children: [
               Positioned.fill(
-                child: IndexedStack(index: aba, children: [
-                  TelaInicio(c),
-                  TelaConversas(c, ativa: aba == 1),
-                  TelaNews(c, ativa: aba == 2),
-                  TelaAvisos(c, ativa: aba == 3),
-                  TelaAtendimento(c),
-                  c.email.tem
-                      ? TelaEmail(c, ativa: aba == 5, pedida: Casca.caixaPedida)
-                      : const SizedBox.shrink(),
-                ]),
+                child: aba < 0
+                    ? const Vazio(Icons.lock_outline_rounded,
+                        'Nenhuma área está liberada para você. Fale com o administrador.')
+                    : IndexedStack(index: aba, children: [
+                        tela(0, () => TelaInicio(c)),
+                        tela(1, () => TelaConversas(c, ativa: aba == 1)),
+                        tela(2, () => TelaNews(c, ativa: aba == 2)),
+                        tela(3, () => TelaAvisos(c, ativa: aba == 3)),
+                        tela(4, () => TelaAtendimento(c)),
+                        tela(5, () => TelaEmail(c, ativa: aba == 5, pedida: Casca.caixaPedida)),
+                      ]),
               ),
               // Mensagem nova com o app na frente, noutra conversa ou aba (o
               // Atendimento, inclusive): o quadro no canto, logo abaixo do menu.
@@ -345,12 +364,14 @@ class _FaixaTopoState extends State<FaixaTopo> {
         BotaoAtualizar(widget.a, onTap: widget.aoAtualizar),
         const SizedBox(width: 10)
       ],
-      IconeTopo(
-          tooltip: 'Conversas',
-          icone: Icons.chat_bubble_outline_rounded,
-          selo: c.naoLidas,
-          onTap: () => Casca.irPara(1)),
-      const SizedBox(width: 8),
+      if (c.pode('conversas')) ...[
+        IconeTopo(
+            tooltip: 'Conversas',
+            icone: Icons.chat_bubble_outline_rounded,
+            selo: c.naoLidas,
+            onTap: () => Casca.irPara(1)),
+        const SizedBox(width: 8),
+      ],
       if (c.email.tem) ...[
         IconeTopo(
             tooltip: 'E-mail',
@@ -843,13 +864,14 @@ class _MenuUsuario extends StatelessWidget {
             enabled: false,
             child: Text((eu['email'] ?? '').toString(),
                 style: TextStyle(color: p.muted, fontSize: 12.5))),
-        const PopupMenuItem(
-            value: 'avisos',
-            child: Row(children: [
-              Icon(Icons.notifications_active_outlined, size: 20),
-              SizedBox(width: 10),
-              Text('Avisos de mensagem nova…'),
-            ])),
+        if (c.pode('conversas') || c.email.tem)
+          const PopupMenuItem(
+              value: 'avisos',
+              child: Row(children: [
+                Icon(Icons.notifications_active_outlined, size: 20),
+                SizedBox(width: 10),
+                Text('Avisos de mensagem nova…'),
+              ])),
         const PopupMenuItem(
             value: 'inicio',
             child: Text('Abrir junto com o computador (liga/desliga)')),

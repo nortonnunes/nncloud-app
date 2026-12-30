@@ -61,7 +61,8 @@ class _TelaInicioState extends State<TelaInicio> {
               ? const CircularProgressIndicator()
               : Vazio(Icons.cloud_off_outlined, _erro!));
     }
-    final news = (d['news'] as Map?)?.cast<String, dynamic>();
+    // A área desligada para a pessoa some daqui também (o servidor já não a manda).
+    final news = widget.c.pode('news') ? (d['news'] as Map?)?.cast<String, dynamic>() : null;
     final anivs = ((d['aniversariantes'] as List?) ?? const []).cast<Map>();
     return RefreshIndicator(
       onRefresh: _carregar,
@@ -169,7 +170,10 @@ class _BoasVindas extends StatelessWidget {
                             fontSize: 26, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     Text(
-                        'As novidades da empresa e os aniversariantes do mês. Os avisos ficam no menu Avisos.',
+                        [
+                          c.pode('news') ? 'As novidades da empresa e os aniversariantes do mês.' : 'Os aniversariantes do mês.',
+                          if (c.pode('avisos')) 'Os avisos ficam no menu Avisos.',
+                        ].join(' '),
                         style: TextStyle(color: p.muted)),
                   ]),
             ),

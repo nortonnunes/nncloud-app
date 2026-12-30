@@ -51,12 +51,14 @@ else
   if ! xcrun notarytool history --keychain-profile "$PERFIL" >/dev/null 2>&1; then
     [[ -t 0 ]] || erro "Falta o perfil '$PERFIL' no chaveiro. Rode este script no Terminal para criá-lo."
     echo "Falta o perfil '$PERFIL' no chaveiro (é só na primeira vez)."
-    echo "Antes, crie uma senha de app em account.apple.com → Entrar e Segurança → Senhas de app."
+    echo "⚠️  A senha pedida NÃO é a do seu Apple ID (a do site da Apple dá erro 401)."
+    echo "    É uma SENHA DE APP, no formato xxxx-xxxx-xxxx-xxxx, criada em:"
+    echo "    account.apple.com → Entrar e Segurança → Senhas de app → +"
     read -r -p "Seu Apple ID (e-mail da conta de desenvolvedor): " apple_id
     [[ -n "$apple_id" ]] || erro "Apple ID em branco."
-    echo "Agora o notarytool vai pedir a senha de app (cole a senha e tecle Enter):"
+    echo "Agora cole a senha de app, com os hífens (nada aparece ao colar), e tecle Enter:"
     xcrun notarytool store-credentials "$PERFIL" --apple-id "$apple_id" --team-id "$TIME" \
-      || erro "Não consegui guardar o perfil. Confira o Apple ID e a senha de app."
+      || erro "Não consegui guardar o perfil. Use a senha de app (xxxx-xxxx-xxxx-xxxx), e não a senha do Apple ID."
   fi
 
   echo "Enviando para a Apple e esperando a resposta (leva de segundos a alguns minutos)…"
@@ -86,5 +88,5 @@ if [[ "$publicar" == "0" ]]; then
 fi
 
 passo "4. Publicação no NN Conecta"
-scripts/publicar.sh "$DMG"
+bash scripts/publicar.sh "$DMG"
 passo "Pronto: NN Unifi $versao para Mac notarizado e publicado."
